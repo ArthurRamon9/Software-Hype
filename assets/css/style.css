@@ -1554,8 +1554,12 @@ a.sem-link { color: inherit; cursor: default; text-decoration: none; }
 @media (max-width: 720px) {
   .acoes-pc { display: none; }
   .acoes-cel { display: inline-flex; }
+  .cabecalho .acoes .btn.icone { width: 36px; flex: none; }
   .cabecalho .acoes:has(.acoes-cel) { flex-wrap: nowrap; }
   .cabecalho .acoes:has(.acoes-cel) > .btn.primary { flex: 1 1 auto; }
   #mostrar-filtros { display: inline-flex; }
-  .tabela td .tag.situ { white-space: nowrap; }
 }
+/* Pessoas no celular: a situação vai embaixo do nome e a lista cabe sem rolar de lado */
+.tag-cel { display: none; }
+@media (max-width: 760px) { .nome-ref .tag-cel { display: block; margin-top: 3px; } .nome-ref .tag-cel .tag { white-space: nowrap; } .tabela .nome-ref b { white-space: normal; } }
+#mostrar-filtros[aria-expanded="true"] { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }

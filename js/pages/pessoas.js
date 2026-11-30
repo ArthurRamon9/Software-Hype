@@ -65,7 +65,7 @@ export async function lista(conteudo) {
         <button class="link-btn small hidden" id="limpar-pessoas">Limpar filtros</button>
       </div>
       <div class="tabela-wrap"><table class="tabela">
-        <thead><tr><th><button class="th-ordem" data-ordem="nome">Nome<span class="seta-ordem" data-seta="nome"></span></button></th><th><button class="th-ordem" data-ordem="tipo">Situação<span class="seta-ordem" data-seta="tipo"></span></button></th><th><button class="th-ordem" data-ordem="ultima">Última vez<span class="seta-ordem" data-seta="ultima"></span></button></th><th class="some-mobile">WhatsApp</th><th class="some-mobile">Ministérios</th></tr></thead>
+        <thead><tr><th><button class="th-ordem" data-ordem="nome">Nome<span class="seta-ordem" data-seta="nome"></span></button></th><th class="some-mobile"><button class="th-ordem" data-ordem="tipo">Situação<span class="seta-ordem" data-seta="tipo"></span></button></th><th><button class="th-ordem" data-ordem="ultima">Última vez<span class="seta-ordem" data-seta="ultima"></span></button></th><th class="some-mobile">WhatsApp</th><th class="some-mobile">Ministérios</th></tr></thead>
         <tbody id="linhas"></tbody>
       </table></div>
       <div class="filtros" style="border-top:1px solid var(--line);border-bottom:0;justify-content:space-between"><span class="muted small" id="total"></span>
@@ -112,8 +112,8 @@ export async function lista(conteudo) {
     }
     $('#linhas').innerHTML = l.length ? l.map((p) => `
       <tr class="clicavel ${p.cd_status ? '' : 'inativo'}" data-id="${p.id}">
-        <td><div class="pessoa-cel">${foto(p.nome, urlFoto(p.id, p.foto_v))}<div class="nome-ref"><b>${esc(p.nome)}</b>${p.referencia ? `<span>${esc(p.referencia)}</span>` : ''}</div></div></td>
-        <td>${tagTipo(p.tipo)}</td>
+        <td><div class="pessoa-cel">${foto(p.nome, urlFoto(p.id, p.foto_v))}<div class="nome-ref"><b>${esc(p.nome)}</b>${p.referencia ? `<span>${esc(p.referencia)}</span>` : ''}<span class="tag-cel">${tagTipo(p.tipo)}</span></div></div></td>
+        <td class="some-mobile">${tagTipo(p.tipo)}</td>
         <td class="small">${ultimaVez(p)}</td>
         <td class="some-mobile num small tel">${esc(fmtTel(p.telefone))}</td>
         <td class="some-mobile muted small">${p.ministerios.map((m) => esc(nomeMin[m])).join(', ')}</td>
