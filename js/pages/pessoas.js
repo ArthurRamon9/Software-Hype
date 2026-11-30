@@ -5,7 +5,7 @@ import { ajustarFoto, verFoto } from '../foto-ajuste.js';
 import { reduzir } from '../fotos.js';
 import {
   esc, $, $$, aviso, avisoErro, ocupado, confirmar, foto, tagTipo, TIPOS, SITUACOES, corSituacao, idade, fmtData,
-  icon, hojeISO, pct, semAcento, combinaNome, linkWhats, janela, estaNoHype, ultimaVez, textoUltimaVez, minuscula, fmtTel, formatarAoSair, menuAcoes,
+  icon, hojeISO, pct, semAcento, ehMembro, combinaNome, linkWhats, janela, estaNoHype, ultimaVez, textoUltimaVez, minuscula, fmtTel, formatarAoSair, menuAcoes,
 } from '../ui.js';
 import { navegar, atualizarContadores } from '../app.js';
 import { abrirAcompanhamento } from './pastoral.js';
@@ -15,15 +15,16 @@ import { baixarXLSX } from '../xlsx.js';
 const filtro = { busca: '', tipo: '', status: 'todos', ministerio: '', extra: '' };
 // Ordem da lista (clicar no título da coluna)
 const ordemPessoas = { col: 'nome', dir: 1 };
-// Grupos de situação para o filtro (além de cada situação sozinha)
-const GRUPOS_SITUACAO = { visitantes: ['novo_visitante', 'visitante_regular'], membros: ['novo_membro', 'membro', 'membro_ativo'] };
+// Grupos de situação para o filtro (além de cada situação sozinha). Visitante é sempre novo ou regular, então não tem grupo.
+const GRUPOS_SITUACAO = { membros: ['novo_membro', 'membro', 'membro_ativo'] };
+// Ministério: além de cada um, quem está em algum e quem não está em nenhum
+const DO_MINISTERIO = { com: (p) => p.ministerios.length > 0, sem: (p) => !p.ministerios.length };
 // Filtros que ajudam a completar o cadastro e a cuidar das pessoas
 const mesAtual = () => new Date().getMonth() + 1;
 const EXTRAS = {
   aniversario: { rotulo: 'Aniversariantes do mês', f: (p) => p.data_nascimento && Number(p.data_nascimento.slice(5, 7)) === mesAtual() },
   sem_whats: { rotulo: 'Sem WhatsApp', f: (p) => !p.telefone },
   sem_nascimento: { rotulo: 'Sem data de nascimento', f: (p) => !p.data_nascimento },
-  sem_ministerio: { rotulo: 'Sem ministério', f: (p) => !p.ministerios.length },
   nao_batizados: { rotulo: 'Não batizados', f: (p) => p.batizado === false || p.batizado === 0 },
   novos: { rotulo: 'Chegaram nos últimos 30 dias', f: (p) => p.data_cadastro && (Date.now() - new Date(p.data_cadastro + 'T12:00:00').getTime()) < 30 * 86400000 },
 };
@@ -53,7 +54,9 @@ export async function lista(conteudo) {
         <button class="btn so-mobile" id="mostrar-filtros" type="button" aria-expanded="false">Filtros</button>
         <div class="filtros-extra" id="filtros-extra">
         <select class="input" id="tipo" aria-label="Situação"></select>
-        <select class="input" id="min"><option value="">Todos os ministérios</option>${ministerios.map((m) => `<option value="${m.id}" ${String(filtro.ministerio) === String(m.id) ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select>
+        <select class="input" id="min" aria-label="Ministério"><option value="">Todos os ministérios</option>
+          <option value="com" ${filtro.ministerio === 'com' ? 'selected' : ''}>Com ministério</option>
+          <option value="sem" ${filtro.ministerio === 'sem' ? 'selected' : ''}>Sem ministério</option>${ministerios.map((m) => `<option value="${m.id}" ${String(filtro.ministerio) === String(m.id) ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select>
         <select class="input" id="status">
           <option value="todos" ${filtro.status === 'todos' ? 'selected' : ''}>Todo o cadastro</option>
           <option value="nohype" ${filtro.status === 'nohype' ? 'selected' : ''}>No Hype (últimos 3 meses)</option>
@@ -76,7 +79,8 @@ export async function lista(conteudo) {
     nohype: p.cd_status && estaNoHype(p), afastados: p.cd_status && !estaNoHype(p), todos: p.cd_status, inativos: !p.cd_status,
   })[filtro.status];
   // A busca procura em todo o cadastro (para achar quem está afastado também)
-  const base = () => pessoas.filter((p) => (filtro.busca ? true : porStatus(p)) && (!filtro.ministerio || p.ministerios.includes(Number(filtro.ministerio))));
+  const doMinisterio = (p) => !filtro.ministerio || (DO_MINISTERIO[filtro.ministerio] ? DO_MINISTERIO[filtro.ministerio](p) : p.ministerios.includes(Number(filtro.ministerio)));
+  const base = () => pessoas.filter((p) => (filtro.busca ? true : porStatus(p)) && doMinisterio(p));
   const filtradas = () => {
     const b = semAcento(filtro.busca), bNum = filtro.busca.replace(/\D/g, '');
     const daSituacao = (p) => !filtro.tipo || (GRUPOS_SITUACAO[filtro.tipo] ? GRUPOS_SITUACAO[filtro.tipo].includes(p.tipo) : p.tipo === filtro.tipo);
@@ -90,7 +94,6 @@ export async function lista(conteudo) {
   const opcoesSituacao = () => {
     const b = base(), n = (f) => b.filter(f).length;
     $('#tipo').innerHTML = `<option value="">Todas as situações (${b.length})</option>
-      <option value="visitantes" ${filtro.tipo === 'visitantes' ? 'selected' : ''}>Visitantes (${n((p) => GRUPOS_SITUACAO.visitantes.includes(p.tipo))})</option>
       <option value="membros" ${filtro.tipo === 'membros' ? 'selected' : ''}>Membros (${n((p) => GRUPOS_SITUACAO.membros.includes(p.tipo))})</option>
       ${SITUACOES.map((s) => `<option value="${s.id}" ${filtro.tipo === s.id ? 'selected' : ''}>${s.nome} (${n((p) => p.tipo === s.id)})</option>`).join('')}`;
   };
@@ -187,7 +190,10 @@ export async function formulario(conteudo, { id } = {}) {
         <div class="field"><label for="nome">Nome *</label><input class="input" id="nome" value="${v('nome')}" required></div>
         <div class="field"><label for="ref">Referência</label><input class="input" id="ref" value="${v('referencia')}" placeholder="Ex.: namorada do Paulo, amigo do Lucas"></div>
         <div class="field full"><span class="label">Situação</span>
-          <div class="situacoes">${SITUACOES.map((s) => `<label style="--c:${s.cor}"><input type="radio" name="tipo" value="${s.id}" ${p.tipo === s.id ? 'checked' : ''}>${s.nome}</label>`).join('')}</div></div>
+          <div class="situacoes">${SITUACOES.map((s) => `<label style="--c:${s.cor}"><input type="radio" name="tipo" value="${s.id}" ${p.tipo === s.id ? 'checked' : ''}>${s.nome}</label>`).join('')}</div>
+          <span class="hint">Muda sozinha pela presença e pelo tempo de membresia (as regras aparecem na ficha). Virar membro é sempre aqui.</span></div>
+        <div class="field ${ehMembro(p.tipo) ? '' : 'hidden'}" id="campo-membro"><label for="membro-desde">Membro desde</label><input class="input" type="date" id="membro-desde" value="${v('data_membro')}" max="${hojeISO()}">
+          <span class="hint">Com 6 meses de membresia, Novo membro passa a Membro.</span></div>
         <div class="field"><label for="nasc">Data de nascimento</label><input class="input" type="date" id="nasc" value="${v('data_nascimento')}" max="${hojeISO()}"></div>
         <div class="field"><label for="sexo">Sexo</label><select class="input" id="sexo"><option value="">Não informado</option>
           <option value="M" ${p.sexo === 'M' ? 'selected' : ''}>Masculino</option><option value="F" ${p.sexo === 'F' ? 'selected' : ''}>Feminino</option></select></div>
@@ -255,6 +261,12 @@ export async function formulario(conteudo, { id } = {}) {
   });
 
   formatarAoSair($('#tel'));
+  // "Membro desde" só aparece para membros; ao marcar Novo membro sem data, começa hoje
+  conteudo.querySelectorAll('input[name=tipo]').forEach((r) => r.addEventListener('change', () => {
+    const t = $('input[name=tipo]:checked')?.value;
+    $('#campo-membro').classList.toggle('hidden', !ehMembro(t));
+    if (t === 'novo_membro' && !$('#membro-desde').value) $('#membro-desde').value = hojeISO();
+  }));
   $('#f').addEventListener('submit', async (e) => {
     e.preventDefault();
     const nome = $('#nome').value.trim();
@@ -267,6 +279,7 @@ export async function formulario(conteudo, { id } = {}) {
       batismo_detalhe: $('#batdet').value, integrado_por: $('#integrou').value,
       como_conheceu: $('#conheceu').value, data_cadastro: $('#cad').value || hojeISO(), observacoes: $('#obs').value,
       cd_status: editando ? ($('#arquivado').checked ? 0 : 1) : 1,
+      data_membro: $('#membro-desde').value || null,
       ministerios: $$('input[name=min]:checked').map((c) => Number(c.value)),
     };
     await ocupado($('#f button[type=submit]'), async () => {
@@ -286,6 +299,29 @@ export async function formulario(conteudo, { id } = {}) {
       } catch (err) { avisoErro(err); }
     });
   });
+}
+
+// ======================= SITUAÇÃO AUTOMÁTICA =======================
+// As regras ficam no banco (vw_situacao_automatica); aqui só explicamos para quem olha a ficha
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+function proximoPasso(p) {
+  const a = p.auto;
+  if (!p.cd_status) return '';
+  if (p.tipo === 'ex_visitante') return 'Ex-visitante: ficou 8 sextas seguidas sem vir. Se voltar e for marcado presente na chamada, volta a ser visitante sozinho.';
+  if (!a) return '';
+  const faltamSair = 8 - a.hypes_sem_vir;
+  const risco = faltamSair <= 3 && faltamSair > 0 ? ` Está há ${plural(a.hypes_sem_vir, 'sexta', 'sextas')} sem vir: com mais ${plural(faltamSair, 'falta', 'faltas')} vira Ex-visitante.` : '';
+  if (p.tipo === 'novo_visitante') return `${plural(a.presencas, 'presença', 'presenças')}: com 10 vira Visitante regular.${risco}`;
+  if (p.tipo === 'visitante_regular') return risco.trim();
+  if (p.tipo === 'novo_membro') {
+    if (!p.data_membro) return 'Sem a data em que virou membro: preencha "Membro desde" no cadastro para passar a Membro com 6 meses.';
+    const vira = new Date(p.data_membro + 'T12:00:00'); vira.setDate(vira.getDate() + 180);
+    return `Vira Membro em ${fmtData(vira.toISOString().slice(0, 10))} (6 meses de membresia).`;
+  }
+  if ((p.tipo === 'membro' || p.tipo === 'membro_ativo') && a.hypes_3m) {
+    return `Presença nos últimos 3 meses: ${a.pct_3m}% (${a.veio_3m} de ${a.hypes_3m} sextas). Com 60% ou mais fica como Membro ativo.`;
+  }
+  return '';
 }
 
 // ======================= FICHA =======================
@@ -330,7 +366,7 @@ export async function perfil(conteudo, { id }) {
       <div class="jornada">
         ${JORNADA.map((t, k) => `<div class="${k < passo ? 'feito' : k === passo ? 'atual' : ''}"><i></i><span>${TIPOS[t]}</span></div>`).join('')}
       </div>
-      ${p.tipo === 'ex_visitante' ? '<p class="muted small" style="padding:0 20px 16px">Marcado como ex-visitante: parou de vir. Se voltar, é só mudar a situação.</p>' : ''}
+      ${proximoPasso(p) ? `<p class="muted small" style="padding:0 20px 16px">${proximoPasso(p)}</p>` : ''}
     </div>
 
     <div class="colunas c21 mt">
@@ -347,6 +383,7 @@ export async function perfil(conteudo, { id }) {
           ${campo('Batizado(a)', [simNao(p.batizado), esc(p.batismo_detalhe)].filter(Boolean).join(' · '))}
           ${campo('Quem integrou', esc(p.integrado_por))}
           ${campo('Cadastrado em', fmtData(p.data_cadastro))}
+          ${ehMembro(p.tipo) || p.data_membro ? campo('Membro desde', fmtData(p.data_membro)) : ''}
           ${campo('Sexo', { M: 'Masculino', F: 'Feminino' }[p.sexo])}
         </dl>
         ${p.como_conheceu ? `<hr><dt class="muted small">Como conheceu a igreja</dt><p class="texto-longo">${esc(p.como_conheceu)}</p>` : ''}

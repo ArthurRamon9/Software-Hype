@@ -444,6 +444,8 @@ rota('GET', '/contadores', async ({ usuario }) => {
      GROUP BY i.ministerio_id, m.nome, i.data
     HAVING SUM(CASE WHEN i.engajamento IS NULL THEN 1 ELSE 0 END) > 0
      ORDER BY i.data DESC`, { mins: JSON.stringify(lidero), hoje: hojeBrasil() }).catch(() => []) : [];
+  // Revisão do dia da situação automática (antes dos números da Pastoral/Integração, que dependem dela)
+  await situacoesDoDia(usuario).catch((e) => console.error('[situações do dia]', e));
   const [r, past, integ, sugestoes, nov, eng] = await Promise.all([contas,
     pode(usuario, 'pastoral.ver') && designa(usuario, 'pastoral') ? Promise.all([calcularAlertas(), semResp('pastoral')]).then(([a, n]) => a.length + n) : null,
     pode(usuario, 'integracao.ver') && designa(usuario, 'integracao') ? Promise.all([visitantesSemContato(), semResp('integracao')]).then(([a, n]) => a.length + n) : null, sugNovas, novidade, engajamento]);
@@ -568,7 +570,7 @@ rota('GET', '/pessoas', async () => {
 
 rota('GET', '/pessoas/:id', async ({ params, usuario }) => {
   const id = int(params.id);
-  const [pessoa, historico, casos] = await query(`
+  const [pessoa, historico, casos, auto] = await query(`
     SELECT p.*, CONVERT(VARCHAR(30), f.dt_atualizacao, 126) AS foto_v,
            (SELECT STRING_AGG(CAST(pm.ministerio_id AS VARCHAR(10)), ',') FROM dbo.pessoa_ministerio pm WHERE pm.pessoa_id = p.id) AS ministerios
     FROM dbo.pessoas p LEFT JOIN dbo.pessoas_foto f ON f.pessoa_id = p.id WHERE p.id = @id;
@@ -576,9 +578,11 @@ rota('GET', '/pessoas/:id', async ({ params, usuario }) => {
      WHERE pr.pessoa_id = @id ORDER BY e.data DESC;
     SELECT id, area, responsavel_nome, responsavel_pessoa_id, motivo, status, desfecho, dt_abertura, dt_conclusao,
            (SELECT COUNT(*) FROM dbo.pastoral_registros r WHERE r.caso_id = c.id AND ISNULL(r.autor_nome, '') <> N'Sistema') AS contatos
-      FROM dbo.pastoral_casos c WHERE pessoa_id = @id ORDER BY dt_abertura DESC;`,
+      FROM dbo.pastoral_casos c WHERE pessoa_id = @id ORDER BY dt_abertura DESC;
+    SELECT presencas, hypes_sem_vir, hypes_3m, veio_3m, pct_3m, tipo_automatico FROM dbo.vw_situacao_automatica WHERE id = @id;`,
   { id }, { todos: true });
   if (!pessoa[0]) throw new HttpError(404, 'Pessoa não encontrada.');
+  pessoa[0].auto = auto?.[0] || null;   // números da situação automática (próximo passo na ficha)
   pessoa[0].ministerios = ids(pessoa[0].ministerios);
   // Privacidade (LGPD): o acompanhamento só aparece na ficha para quem cuida da área (líder do ministério,
   // administradores) ou para quem é o responsável por um acompanhamento aberto desta pessoa (aí vê o histórico todo dela)
@@ -590,6 +594,35 @@ rota('GET', '/pessoas/:id', async ({ params, usuario }) => {
 });
 
 const SITUACOES = ['novo_visitante', 'visitante_regular', 'ex_visitante', 'novo_membro', 'membro', 'membro_ativo'];
+
+// ---------- Situação automática ----------
+// As regras ficam na view dbo.vw_situacao_automatica (sql/01_estrutura.sql), para dar para conferir direto no banco.
+// Aqui só gravamos: depois de cada chamada e uma vez por dia (no primeiro acesso do dia).
+// "voltaram": quem acabou de ser marcado presente; ex-visitante que voltou a vir volta a ser visitante.
+const SQL_APLICAR_SITUACOES = `
+  UPDATE p SET tipo = n.novo, dt_atualizacao = SYSUTCDATETIME()
+    FROM dbo.pessoas p
+    JOIN dbo.vw_situacao_automatica v ON v.id = p.id
+    CROSS APPLY (SELECT CASE WHEN v.tipo_se_voltou IS NOT NULL AND v.id IN (SELECT TRY_CAST(value AS INT) FROM OPENJSON(@voltaram))
+                             THEN v.tipo_se_voltou ELSE v.tipo_automatico END AS novo) n
+   WHERE p.tipo <> n.novo;
+  SET @mudaram = @@ROWCOUNT;`;
+// Uma vez por dia (o tempo de membresia e os 3 meses andam mesmo sem chamada). Quem chegar primeiro no dia faz.
+let diaSituacoes = null;   // a instância já conferiu hoje: não pergunta ao banco de novo
+async function situacoesDoDia(usuario) {
+  if (diaSituacoes === hojeBrasil()) return 0;
+  const r = await umaLinha(`
+    SET XACT_ABORT ON; BEGIN TRAN;
+    DECLARE @ult NVARCHAR(1000) = (SELECT valor FROM dbo.configuracoes WITH (UPDLOCK, HOLDLOCK) WHERE chave = 'situacoes_dia');
+    IF @ult = @hoje BEGIN COMMIT; SELECT -1 AS n; RETURN; END
+    IF @ult IS NULL INSERT INTO dbo.configuracoes (chave, valor) VALUES ('situacoes_dia', @hoje);
+    ELSE UPDATE dbo.configuracoes SET valor = @hoje WHERE chave = 'situacoes_dia';
+    DECLARE @mudaram INT; ${SQL_APLICAR_SITUACOES}
+    COMMIT; SELECT @mudaram AS n;`, { hoje: hojeBrasil(), voltaram: '[]' });
+  diaSituacoes = hojeBrasil();
+  if (r?.n > 0) await seg.registrar('situacoes_automaticas', { usuario, detalhe: `${r.n} pessoa(s) mudaram de situação pelas regras automáticas (revisão do dia)` });
+  return r?.n || 0;
+}
 function dadosPessoa(b) {
   const nome = txt(b.nome, 150);
   if (!nome || nome.length < 2) throw new HttpError(400, 'Informe o nome.');
@@ -604,6 +637,9 @@ function dadosPessoa(b) {
     batismo_detalhe: txt(b.batismo_detalhe, 200), integrado_por: txt(b.integrado_por, 120),
     como_conheceu: txt(b.como_conheceu, 1000), observacoes: txt(b.observacoes, 8000),
     data_cadastro: dataISO(b.data_cadastro) || new Date().toISOString().slice(0, 10),
+    // Membro desde: só mexe se a tela mandou o campo (tela antiga não apaga); "Novo membro" sem data começa a contar hoje
+    data_membro: (() => { const d = dataISO(b.data_membro); if (d && d > hojeUTC()) throw new HttpError(400, 'A data em que virou membro não pode ser no futuro.'); return d; })(),
+    temDM: Object.prototype.hasOwnProperty.call(b, 'data_membro') ? 1 : 0, hoje: hojeBrasil(),
     cd_status: b.cd_status === 0 ? 0 : 1,
     ministerios: JSON.stringify((Array.isArray(b.ministerios) ? b.ministerios : []).map(Number).filter(Number.isInteger)),
   };
@@ -622,9 +658,10 @@ rota('POST', '/pessoas', async ({ body, usuario, ip }) => {
   const r = await umaLinha(`
     SET XACT_ABORT ON; BEGIN TRAN;
     INSERT INTO dbo.pessoas (nome, referencia, data_nascimento, sexo, telefone, email, instagram, endereco, tipo, batizado, batismo_detalhe,
-      grupo_cultivo, discipulado_por, integrado_por, como_conheceu, observacoes, data_cadastro, cd_status, criado_por)
+      grupo_cultivo, discipulado_por, integrado_por, como_conheceu, observacoes, data_cadastro, cd_status, criado_por, data_membro)
     VALUES (@nome, @referencia, @data_nascimento, @sexo, @telefone, @email, @instagram, @endereco, @tipo, @batizado, @batismo_detalhe,
-      @grupo_cultivo, @discipulado_por, @integrado_por, @como_conheceu, @observacoes, @data_cadastro, @cd_status, @uid);
+      @grupo_cultivo, @discipulado_por, @integrado_por, @como_conheceu, @observacoes, @data_cadastro, @cd_status, @uid,
+      CASE WHEN @tipo = 'novo_membro' THEN COALESCE(@data_membro, @hoje) ELSE @data_membro END);
     DECLARE @pid INT = SCOPE_IDENTITY();
     ${SQL_MINISTERIOS}
     COMMIT;
@@ -653,7 +690,7 @@ rota('POST', '/pessoas/importar', async ({ body, usuario, ip }) => {
       const d = dadosPessoa(limpa);
       const mins = String(l.ministerios_nomes || '').split(/[,;/]+/).map((n) => n.trim()).filter(Boolean)
         .map((n) => { const id = porNome.get(chave(n)); if (!id) ignorados.add(n); return id; }).filter(Boolean);
-      delete d.ministerios;
+      delete d.ministerios; delete d.temDM; delete d.hoje;
       validas.push({ ...d, idx, ministerios: [...new Set(mins)] });
     } catch { /* linha sem nome válido: ignora */ }
   });
@@ -702,7 +739,9 @@ rota('PUT', '/pessoas/:id', async ({ params, body, usuario, ip }) => {
     UPDATE dbo.pessoas SET nome=@nome, referencia=@referencia, data_nascimento=@data_nascimento, sexo=@sexo, telefone=@telefone, email=@email,
       instagram=@instagram, endereco=@endereco, tipo=@tipo, batizado=@batizado, batismo_detalhe=@batismo_detalhe, grupo_cultivo=@grupo_cultivo,
       discipulado_por=@discipulado_por, integrado_por=@integrado_por, como_conheceu=@como_conheceu,
-      observacoes=@observacoes, data_cadastro=@data_cadastro, cd_status=@cd_status, dt_atualizacao=SYSUTCDATETIME()
+      observacoes=@observacoes, data_cadastro=@data_cadastro, cd_status=@cd_status, dt_atualizacao=SYSUTCDATETIME(),
+      data_membro = CASE WHEN @tipo = 'novo_membro' THEN COALESCE(CASE WHEN @temDM = 1 THEN @data_membro ELSE data_membro END, @hoje)
+                         WHEN @temDM = 1 THEN @data_membro ELSE data_membro END
     WHERE id = @pid;
     ${SQL_MINISTERIOS}
     COMMIT; SELECT 'ok' AS r;`, { ...d, id: int(params.id), versao });
@@ -862,13 +901,17 @@ rota('POST', '/presenca', async ({ body, usuario, ip, origem }) => {
     UPDATE p SET cd_status = 1, dt_atualizacao = SYSUTCDATETIME() FROM dbo.pessoas p
       JOIN OPENJSON(@json) WITH (pessoa_id INT, presente BIT) j ON j.pessoa_id = p.id AND j.presente = 1 WHERE p.cd_status = 0;
     COMMIT;
-    SELECT @eid AS id,
+    -- Situação automática na mesma ida ao banco (10ª presença, ex-visitante que voltou, 60% dos membros...)
+    DECLARE @mudaram INT; ${SQL_APLICAR_SITUACOES}
+    SELECT @eid AS id, @mudaram AS mudaram,
       (SELECT COUNT(*) FROM dbo.presencas WHERE encontro_id = @eid AND presente = 1) AS presentes,
       (SELECT COUNT(*) FROM dbo.presencas WHERE encontro_id = @eid AND presente = 0) AS ausentes;`,
-  { data, tema: txt(body.tema, 200), mudaTema: body.tema === undefined ? 0 : 1, uid: usuario.id, json: JSON.stringify(regs), remover: JSON.stringify(remover) });
+  { data, tema: txt(body.tema, 200), mudaTema: body.tema === undefined ? 0 : 1, uid: usuario.id, json: JSON.stringify(regs), remover: JSON.stringify(remover),
+    voltaram: JSON.stringify(regs.filter((x) => x.presente).map((x) => x.pessoa_id)) });
   // Auditoria e alertas da Pastoral ao mesmo tempo (cada espera em fila é uma ida ao banco)
+  const mudaram = r.mudaram || 0;
   const [, alertas] = await Promise.all([
-    seg.registrar('chamada_salva', { usuario, ip, detalhe: `${data}: agora ${r.presentes} presentes, ${r.ausentes} ausentes (${regs.length} marcações neste envio)` }),
+    seg.registrar('chamada_salva', { usuario, ip, detalhe: `${data}: agora ${r.presentes} presentes, ${r.ausentes} ausentes (${regs.length} marcações neste envio)${mudaram ? `; ${mudaram} mudaram de situação` : ''}` }),
     pode(usuario, 'pastoral.ver') ? calcularAlertas() : [],
     query(SQL_VOLTOU_SOZINHO),
     avisarQuemAcompanha(data, regs.filter((x) => x.presente).map((x) => x.pessoa_id), origem).catch((e) => console.error('[aviso presença]', e))]);

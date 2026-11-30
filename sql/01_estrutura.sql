@@ -941,3 +941,58 @@ CREATE TABLE dbo.discipulado_materiais (
     dt_criacao  DATETIME2(0)  NOT NULL CONSTRAINT df_dmat_criacao DEFAULT SYSUTCDATETIME()
 );
 GO
+
+/* =====================================================================
+   ATUALIZAÇÃO v14 — Situação automática das pessoas
+   - data_membro: dia em que a pessoa virou membro (vem da planilha da
+     igreja ou é preenchida ao marcar "Novo membro" na ficha).
+   - vw_situacao_automatica: a situação que cada pessoa deveria ter pelas
+     regras abaixo. O site grava essa situação depois de cada chamada e
+     uma vez por dia. Dá para conferir antes direto no banco:
+       SELECT * FROM dbo.vw_situacao_automatica WHERE tipo <> tipo_automatico;
+   Regras (contando só as sextas que tiveram chamada):
+     Novo visitante  -> Visitante regular: 10 presenças.
+     Visitante (novo ou regular) -> Ex-visitante: 8 Hypes seguidos sem vir
+       (quem nunca veio conta desde a data do cadastro).
+     Ex-visitante que volta a vir: volta a Novo visitante (ou Visitante
+       regular, se já tem 10 presenças). Isso é feito ao salvar a chamada.
+     Novo membro -> Membro: 180 dias depois de data_membro.
+     Membro <-> Membro ativo: 60% ou mais de presença nos Hypes dos
+       últimos 90 dias.
+     Virar membro continua manual. Arquivados (cd_status 0) ficam como estão.
+   ===================================================================== */
+IF COL_LENGTH('dbo.pessoas', 'data_membro') IS NULL ALTER TABLE dbo.pessoas ADD data_membro DATE NULL;
+GO
+CREATE OR ALTER VIEW dbo.vw_situacao_automatica AS
+WITH hoje AS (SELECT CAST(DATEADD(HOUR, -3, SYSUTCDATETIME()) AS DATE) AS d),
+enc AS (SELECT e.id, e.data FROM dbo.encontros e CROSS JOIN hoje h
+         WHERE e.data <= h.d AND EXISTS (SELECT 1 FROM dbo.presencas x WHERE x.encontro_id = e.id)),
+pres AS (SELECT pr.pessoa_id, COUNT(*) AS n, MAX(enc.data) AS ultima,
+                SUM(CASE WHEN enc.data > DATEADD(DAY, -90, h.d) THEN 1 ELSE 0 END) AS veio_3m
+           FROM dbo.presencas pr JOIN enc ON enc.id = pr.encontro_id CROSS JOIN hoje h
+          WHERE pr.presente = 1 GROUP BY pr.pessoa_id),
+base AS (
+  SELECT p.id, p.nome, p.tipo, p.data_membro, p.data_cadastro, h.d AS hoje,
+         ISNULL(pres.n, 0) AS presencas, pres.ultima AS ultima_presenca,
+         (SELECT COUNT(*) FROM enc WHERE enc.data > ISNULL(pres.ultima, DATEADD(DAY, -1, p.data_cadastro))) AS hypes_sem_vir,
+         (SELECT COUNT(*) FROM enc WHERE enc.data > DATEADD(DAY, -90, h.d)) AS hypes_3m,
+         ISNULL(pres.veio_3m, 0) AS veio_3m
+    FROM dbo.pessoas p CROSS JOIN hoje h LEFT JOIN pres ON pres.pessoa_id = p.id
+   WHERE p.cd_status = 1)
+SELECT id, nome, tipo, data_membro, data_cadastro, presencas, ultima_presenca, hypes_sem_vir, hypes_3m, veio_3m,
+       CASE WHEN hypes_3m > 0 THEN CAST(ROUND(100.0 * veio_3m / hypes_3m, 0) AS INT) END AS pct_3m,
+       CASE
+         WHEN tipo IN ('novo_visitante', 'visitante_regular') AND hypes_sem_vir >= 8 THEN 'ex_visitante'
+         WHEN tipo = 'novo_visitante' AND presencas >= 10 THEN 'visitante_regular'
+         WHEN tipo = 'novo_membro' AND (data_membro IS NULL OR data_membro > DATEADD(DAY, -180, hoje)) THEN 'novo_membro'
+         WHEN tipo IN ('novo_membro', 'membro', 'membro_ativo') THEN
+           CASE WHEN hypes_3m > 0 AND veio_3m * 100 >= 60 * hypes_3m THEN 'membro_ativo'
+                WHEN hypes_3m > 0 OR tipo = 'novo_membro' THEN 'membro'
+                ELSE tipo END
+         ELSE tipo
+       END AS tipo_automatico,
+       -- Ex-visitante que voltou (veio na última sexta com chamada)
+       CASE WHEN tipo = 'ex_visitante' AND hypes_sem_vir = 0 AND presencas > 0
+            THEN CASE WHEN presencas >= 10 THEN 'visitante_regular' ELSE 'novo_visitante' END END AS tipo_se_voltou
+  FROM base;
+GO

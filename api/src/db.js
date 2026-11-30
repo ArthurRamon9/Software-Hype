@@ -60,7 +60,7 @@ function erroDeConexao(e) {
 }
 
 // Colunas DATE voltam como texto 'AAAA-MM-DD'
-const COLUNAS_DATA = new Set(['data', 'data_nascimento', 'data_cadastro', 'ultima_presenca']);
+const COLUNAS_DATA = new Set(['data', 'data_nascimento', 'data_cadastro', 'ultima_presenca', 'data_membro']);
 function normalizar(rows) {
   for (const r of rows) {
     for (const k of Object.keys(r)) {
