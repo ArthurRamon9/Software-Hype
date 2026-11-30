@@ -10,16 +10,38 @@ export const COR = {
   get fundo() { return cssVar('--surface', '#ffffff'); },
 };
 
-function preparar(canvas) {
-  if (!window.Chart) {
-    canvas.closest('.grafico').innerHTML = '<p class="muted small">Gráfico indisponível. Os números estão na tabela abaixo.</p>';
-    return null;
-  }
-  const C = window.Chart;
+// O Chart.js (200 KB) só é baixado quando alguma tela desenha um gráfico: o login e as telas sem gráfico abrem mais leves
+let carregando = null;
+function carregarChart() {
+  if (window.Chart) return Promise.resolve(window.Chart);
+  carregando ||= new Promise((ok, falhou) => {
+    const s = document.createElement('script');
+    s.src = 'assets/vendor/chart.umd.min.js';
+    s.onload = () => ok(window.Chart);
+    s.onerror = () => { carregando = null; falhou(new Error('Chart.js')); };
+    document.head.appendChild(s);
+  });
+  return carregando;
+}
+
+function configurar(C) {
   C.defaults.font.family = getComputedStyle(document.documentElement).fontFamily;
   C.defaults.font.size = 12;
   C.defaults.color = COR.texto;
   return C;
+}
+
+// Desenha assim que o Chart.js estiver pronto. Devolve na hora um objeto com destroy(), que vale
+// mesmo antes de o gráfico aparecer (a tela pode ser trocada enquanto o arquivo ainda chega).
+function desenhar(canvas, montar) {
+  let grafico = null, cancelado = false;
+  const pronto = (C) => { if (!cancelado && canvas.isConnected) grafico = new C(canvas, montar()); };
+  if (window.Chart) pronto(configurar(window.Chart));
+  else carregarChart().then((C) => pronto(configurar(C)), () => {
+    const caixa = canvas.closest('.grafico');
+    if (caixa && !cancelado) caixa.innerHTML = '<p class="muted small">Gráfico indisponível. Os números estão na tabela abaixo.</p>';
+  });
+  return { destroy() { cancelado = true; grafico?.destroy(); } };
 }
 
 const dica = { backgroundColor: '#1c1b19', padding: 8, cornerRadius: 4, boxPadding: 3, usePointStyle: true };
@@ -54,29 +76,29 @@ const totalNoTopo = {
 const C_FONTE = () => getComputedStyle(document.documentElement).fontFamily;
 
 export function barras(canvas, { rotulos, series, empilhado = false }) {
-  const C = preparar(canvas); if (!C) return null;
-  const escalas = eixos(empilhado);
-  if (empilhado) escalas.y.grace = '12%';   // espaço para o total em cima da barra
-  return new C(canvas, {
-    type: 'bar',
-    data: { labels: rotulos, datasets: series.map((s) => ({ label: s.rotulo, data: s.dados, backgroundColor: s.cor, borderRadius: 3, borderSkipped: 'start', maxBarThickness: 26, borderColor: COR.fundo, borderWidth: empilhado ? { top: 2 } : 0 })) },
-    options: {
-      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-      plugins: { legend: legenda(series.length),
-        tooltip: empilhado && series.length > 1 ? { ...dica, callbacks: { footer: (itens) => (itens.length ? `Total: ${fmtNum(Math.round(somaColuna(itens[0].chart, itens[0].dataIndex) * 10) / 10)}` : '') } } : dica },
-      scales: escalas,
-    },
-    plugins: empilhado && series.length > 1 ? [totalNoTopo] : [],
+  return desenhar(canvas, () => {
+    const escalas = eixos(empilhado);
+    if (empilhado) escalas.y.grace = '12%';   // espaço para o total em cima da barra
+    return {
+      type: 'bar',
+      data: { labels: rotulos, datasets: series.map((s) => ({ label: s.rotulo, data: s.dados, backgroundColor: s.cor, borderRadius: 3, borderSkipped: 'start', maxBarThickness: 26, borderColor: COR.fundo, borderWidth: empilhado ? { top: 2 } : 0 })) },
+      options: {
+        responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: legenda(series.length),
+          tooltip: empilhado && series.length > 1 ? { ...dica, callbacks: { footer: (itens) => (itens.length ? `Total: ${fmtNum(Math.round(somaColuna(itens[0].chart, itens[0].dataIndex) * 10) / 10)}` : '') } } : dica },
+        scales: escalas,
+      },
+      plugins: empilhado && series.length > 1 ? [totalNoTopo] : [],
+    };
   });
 }
 
 export function linhas(canvas, { rotulos, series }) {
-  const C = preparar(canvas); if (!C) return null;
-  return new C(canvas, {
+  return desenhar(canvas, () => ({
     type: 'line',
     data: { labels: rotulos, datasets: series.map((s) => ({ label: s.rotulo, data: s.dados, borderColor: s.cor, backgroundColor: s.cor, borderWidth: 2, tension: 0.25, pointRadius: 3.5, pointHoverRadius: 5, spanGaps: true, borderDash: s.tracejado ? [5, 4] : [] })) },
     options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: legenda(series.length), tooltip: dica }, scales: eixos(false) },
-  });
+  }));
 }
 
 export function tabelaDados(rotulos, series) {
