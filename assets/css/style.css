@@ -1578,16 +1578,32 @@ html { -webkit-tap-highlight-color: transparent; }
 .disc-card.encerrado { border-left-color: var(--line-2); opacity: .75; }
 .disc-card-topo { display: flex; gap: 10px; align-items: flex-start; }
 .disc-card-topo .cresce { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.disc-card h3 { font-size: 16px; }
+.disc-card h3 { font-size: 17px; }
+.disc-quem { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); margin-top: 4px; }
+.foto.p { width: 22px; height: 22px; font-size: 9px; }
+/* O próximo passo do grupo: a data grande (Anton itálico, como os títulos) e o que fazer */
+.disc-passo { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: baseline; }
+.disc-passo .rot { grid-column: 1 / -1; font-size: 12px; color: var(--muted); font-weight: 600; }
+.disc-passo b { font-family: var(--destaque); font-style: italic; font-weight: 400; font-size: 34px; line-height: 1.05; letter-spacing: .01em; }
+.disc-passo .sub { font-size: 13px; color: var(--ink-2); }
+.disc-passo.warn .sub { color: var(--warn); font-weight: 600; }
+.disc-passo.bad b, .disc-passo.bad .sub { color: var(--bad); }
+.disc-passo.bad .sub { font-weight: 600; }
+.disc-ciclo { height: 5px; border-radius: 3px; background: var(--sunken); overflow: hidden; }
+.disc-ciclo i { display: block; height: 100%; border-radius: 3px; background: var(--ok); }
+.disc-ciclo.perto i { background: var(--warn); }
+.disc-ciclo.atrasado i { background: var(--bad); }
+.disc-pe { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.disc-pe .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dcal-atrasados { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--bad); font-weight: 600; }
+.dcal-atrasados .dcal-ev { width: auto; max-width: 100%; font-size: 12px; }
+.dcal-ev.prazo.atrasado { border-color: var(--bad); color: var(--bad); }
+.dcal-mais { all: unset; box-sizing: border-box; cursor: pointer; font-size: 11.5px; font-weight: 700; color: var(--ink-2); padding: 1px 6px; border-radius: 5px; }
+.dcal-mais:hover, .dcal-mais:focus-visible { background: var(--sunken); }
 .disc-rostos { display: flex; align-items: center; }
 .disc-rostos .foto { width: 30px; height: 30px; font-size: 11px; box-shadow: 0 0 0 2px var(--surface); }
 .disc-rostos .foto + .foto { margin-left: -7px; }
 .disc-rostos .disc-mais { background: var(--sunken); color: var(--ink-2); }
-.disc-rostos > span:last-child { margin-left: 10px; }
-.disc-datas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
-.disc-datas div { background: var(--sunken); border-radius: var(--r-sm); padding: 7px 10px; }
-.disc-datas dt { font-size: 11.5px; color: var(--muted); }
-.disc-datas dd { margin: 0; font-family: var(--destaque); font-style: italic; font-size: 20px; letter-spacing: .01em; }
 .disc-meses { display: flex; justify-content: space-between; gap: 4px; }
 .disc-mes { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); text-transform: lowercase; }
 .disc-mes i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line-2); }
@@ -1598,11 +1614,40 @@ html { -webkit-tap-highlight-color: transparent; }
 .disc-pendente svg.i { width: 15px; height: 15px; }
 .disc-encerrados summary { cursor: pointer; color: var(--muted); font-weight: 600; margin-bottom: 12px; }
 
-.disc-janela { display: grid; gap: 14px; }
+.disc-janela { display: grid; gap: 16px; }
+.disc-ficha-topo { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.disc-passo.grande { min-width: 240px; flex: 1; max-width: 360px; row-gap: 2px; }
+.disc-passo.grande b { font-size: 44px; }
+.disc-passo.grande .disc-ciclo { grid-column: 1 / -1; margin-top: 8px; }
+.disc-meta { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.disc-meta div { padding: 9px 12px; min-width: 0; }
+.disc-meta div + div { border-left: 1px solid var(--line); }
+.disc-meta dt { font-size: 11.5px; color: var(--muted); }
+.disc-meta dd { margin: 2px 0 0; font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Linha do tempo dos encontros (o mais novo em cima) */
+.disc-tl { list-style: none; margin: 0; padding: 0; position: relative; }
+.disc-tl::before { content: ''; position: absolute; left: 6px; top: 14px; bottom: 14px; width: 2px; background: var(--line); }
+.disc-tl-item { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 8px 8px 8px 0; border-radius: var(--r-sm); }
+.disc-tl-item.clicavel { cursor: pointer; }
+.disc-tl-item.clicavel:hover { background: var(--sunken); }
+.disc-tl-item .cresce { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.disc-tl-item small { color: var(--muted); font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; }
+.disc-tl-item small svg.i { width: 13px; height: 13px; }
+.disc-tl-data { color: var(--ink-2); font-size: 13px; }
+.disc-tl-data b { color: var(--ink); font-size: 14px; }
+.disc-tl-ponto { flex: none; width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line-2); position: relative; z-index: 1; }
+.disc-tl-item.aconteceu .disc-tl-ponto { background: var(--ok); border-color: var(--ok); }
+.disc-tl-item.nao_aconteceu .disc-tl-ponto { border-color: var(--bad); background: var(--bad-soft); }
+.disc-tl-item.futuro .disc-tl-ponto { border-color: var(--accent); }
+.disc-tl-item.pendente .disc-tl-ponto { border-color: var(--warn); background: var(--warn-soft); }
+.disc-tl-item.vago { border: 1px dashed var(--line-2); padding-left: 0; margin-bottom: 4px; }
+.disc-tl-item.vago .disc-tl-ponto { border-style: dashed; margin-left: 0; }
+.disc-tl-item > .tag, .disc-tl-item > .btn, .disc-marcar { flex: none; align-self: center; }
+.disc-marcar { align-items: center; }
 .disc-resumo { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
 .disc-obs { background: var(--sunken); border-radius: var(--r-sm); padding: 10px 12px; font-size: 13.5px; white-space: pre-line; }
 .disc-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.disc-colunas { display: grid; grid-template-columns: 1fr 1.3fr; gap: 20px; }
+.disc-colunas { display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; }
 .disc-colunas h3 { margin-bottom: 8px; }
 .disc-pessoas, .disc-encontros, .disc-materiais, .disc-escolhidos { list-style: none; margin: 0; padding: 0; display: grid; }
 .disc-pessoas li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
@@ -1649,10 +1694,22 @@ html { -webkit-tap-highlight-color: transparent; }
 
 @media (max-width: 720px) {
   .disc-colunas { grid-template-columns: 1fr; }
+  .numeros.disc-numeros { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .disc-numeros > div { padding: 10px 12px; }
+  .disc-numeros .val { font-size: 26px; }
+  .disc-numeros .det { display: none; }
+  .disc-numeros .rot { font-size: 12px; }
+  .disc-meta { grid-template-columns: 1fr 1fr; }
+  .disc-meta div:nth-child(3) { border-left: 0; }
+  .disc-meta div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .disc-passo.grande b { font-size: 38px; }
+  .disc-tl-item { flex-wrap: wrap; }
+  .disc-marcar { margin-left: 26px; }
   .dcal { padding: 0 6px 8px; }
   .dcal-dia { min-height: 54px; padding: 3px; align-items: center; }
   /* No celular o dia mostra só bolinhas; a lista "No mês" logo abaixo traz os detalhes */
-  .dcal-ev { width: 8px; height: 8px; padding: 0; border-radius: 50%; font-size: 0; background: var(--accent); }
+  .dcal-atrasados .dcal-ev { width: auto; height: auto; padding: 2px 6px; border-radius: 5px; font-size: 12px; }
+  .dcal-grade .dcal-ev { width: 8px; height: 8px; padding: 0; border-radius: 50%; font-size: 0; background: var(--accent); }
   .dcal-ev.aconteceu { background: var(--ok); }
   .dcal-ev.nao_aconteceu { background: var(--bad); }
   .dcal-ev.pendente { background: var(--warn); }

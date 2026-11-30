@@ -5,7 +5,7 @@ import { ajustarFoto, verFoto } from '../foto-ajuste.js';
 import { reduzir } from '../fotos.js';
 import {
   esc, $, $$, aviso, avisoErro, ocupado, confirmar, foto, tagTipo, TIPOS, SITUACOES, corSituacao, idade, fmtData,
-  icon, hojeISO, pct, semAcento, linkWhats, janela, estaNoHype, ultimaVez, textoUltimaVez, minuscula, fmtTel, formatarAoSair, menuAcoes,
+  icon, hojeISO, pct, semAcento, combinaNome, linkWhats, janela, estaNoHype, ultimaVez, textoUltimaVez, minuscula, fmtTel, formatarAoSair, menuAcoes,
 } from '../ui.js';
 import { navegar, atualizarContadores } from '../app.js';
 import { abrirAcompanhamento } from './pastoral.js';
@@ -83,7 +83,7 @@ export async function lista(conteudo) {
     const ORD = { nome: (a, x) => a.nome.localeCompare(x.nome, 'pt-BR'), tipo: (a, x) => SITUACOES.findIndex((q) => q.id === a.tipo) - SITUACOES.findIndex((q) => q.id === x.tipo),
       ultima: (a, x) => String(x.ultima_presenca || '').localeCompare(String(a.ultima_presenca || '')) };
     return base().filter((p) => daSituacao(p) && (!filtro.extra || EXTRAS[filtro.extra].f(p))
-      && (!b || semAcento(`${p.nome} ${p.referencia || ''}`).includes(b) || (bNum.length >= 3 && (p.telefone || '').replace(/\D/g, '').includes(bNum))))
+      && (!b || combinaNome(`${p.nome} ${p.referencia || ''}`, b) || (bNum.length >= 3 && (p.telefone || '').replace(/\D/g, '').includes(bNum))))
       .sort((a, x) => ordemPessoas.dir * ORD[ordemPessoas.col](a, x) || a.nome.localeCompare(x.nome, 'pt-BR'));
   };
   // Situação: com quantas pessoas cada uma tem (dentro dos outros filtros)

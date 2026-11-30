@@ -3,7 +3,7 @@
 // A API confere tudo de novo: esconder um botão aqui é só conforto.
 // © Arthur Ramon da Silva — Todos os direitos reservados.
 import { api, sessao, pode, urlFoto } from '../api.js';
-import { esc, $, icon, aviso, avisoErro, ocupado, janela, confirmar, foto, fmtData, parseISO, isoLocal, semAcento, filtrarPorNome, nomeComRef } from '../ui.js';
+import { esc, $, icon, aviso, avisoErro, ocupado, janela, confirmar, foto, fmtData, parseISO, isoLocal, semAcento, filtrarPorNome, maisAchados, nomeComRef } from '../ui.js';
 import { parametrosHash } from '../app.js';
 
 let aba = 'grupos';
@@ -99,24 +99,51 @@ export async function render(conteudo) {
 }
 
 // ---------- Grupos ----------
+// O que importa agora em cada grupo: a data do próximo encontro (ou até quando marcar) e quanto do prazo já passou
+const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const diaSemana = (iso) => DIAS_SEMANA[parseISO(iso).getDay()];
+const emDias = (n) => (n === 0 ? 'hoje' : n === 1 ? 'amanhã' : n === -1 ? 'ontem' : n > 0 ? `em ${n} dias` : `há ${-n} dias`);
+function proximoPasso(g, a) {
+  const hoje = dados.hoje;
+  if (g.cd_status !== 1) return { rot: 'Grupo encerrado', data: a.ultimo ? diaMes(a.ultimo.data) : '—', sub: a.ultimo ? 'Último encontro' : 'Sem encontros', cls: '' };
+  if (a.proximo) return { rot: 'Próximo encontro', data: diaMes(a.proximo.data), sub: `${diaSemana(a.proximo.data)}${a.proximo.hora ? `, ${a.proximo.hora.replace(':', 'h')}` : ''} · ${emDias(diasEntre(hoje, a.proximo.data))}`, cls: '' };
+  const n = diasEntre(hoje, a.prazo);
+  if (n < 0) return { rot: 'Prazo do encontro era', data: diaMes(a.prazo), sub: `Passou ${emDias(n)}`, cls: 'bad' };
+  return { rot: a.ultimo ? 'Marcar o próximo até' : 'Primeiro encontro até', data: diaMes(a.prazo), sub: `Faltam ${n} dia${n === 1 ? '' : 's'}`, cls: n <= 10 ? 'warn' : '' };
+}
+// Barra do ciclo: do último encontro (ou da criação) até o prazo
+function cicloPct(g, a) {
+  const ini = a.ultimo ? a.ultimo.data : g.desde, total = Math.max(1, diasEntre(ini, a.prazo));
+  return Math.max(0, Math.min(100, Math.round((diasEntre(ini, dados.hoje) / total) * 100)));
+}
+const nomesCurtos = (l) => {
+  const n = l.map((p) => primeiroNome(p.nome));
+  return n.length <= 3 ? n.join(', ').replace(/, ([^,]*)$/, ' e $1') : `${n.slice(0, 2).join(', ')} e mais ${n.length - 2}`;
+};
+
 function cartaoGrupo(g) {
-  const a = andamento(g, dados.hoje);
-  const mostrar = g.membros.slice(0, 6);
+  const a = andamento(g, dados.hoje), passo = proximoPasso(g, a);
+  const mostrar = g.membros.slice(0, 5);
   return `<button type="button" class="disc-card ${a.estado.id}" data-grupo="${g.id}">
     <div class="disc-card-topo"><div class="cresce"><h3>${esc(nomeGrupo(g))}</h3>
-      <span class="muted small">${g.discipulador_nome ? `Discipulador: ${esc(g.discipulador_nome)}` : 'Sem discipulador'} · ${g.frequencia_dias === 45 ? 'A cada 45 dias' : 'Todo mês'}</span></div>
+      <span class="disc-quem">${g.discipulador_nome ? `${foto(g.discipulador_nome, urlFoto(g.discipulador_id, g.discipulador_foto_v), 'p')}${esc(g.discipulador_nome)}` : 'Sem discipulador'}</span></div>
       <span class="tag ${a.estado.tag}">${a.estado.rot}</span></div>
-    <div class="disc-rostos">${mostrar.map((p) => foto(p.nome, urlFoto(p.id, p.foto_v))).join('')}${g.membros.length > mostrar.length ? `<span class="foto disc-mais">+${g.membros.length - mostrar.length}</span>` : ''}
-      <span class="small muted">${g.membros.length ? `${g.membros.length} pessoa${g.membros.length === 1 ? '' : 's'}` : 'Ninguém ainda'}</span></div>
-    <dl class="disc-datas">
-      <div><dt>Último encontro</dt><dd>${a.ultimo ? diaMes(a.ultimo.data) : '—'}</dd></div>
-      <div><dt>${a.proximo ? 'Próximo' : 'Próximo até'}</dt><dd>${g.cd_status !== 1 ? '—' : a.proximo ? diaMes(a.proximo.data) : diaMes(a.prazo)}</dd></div>
-    </dl>
-    <div class="disc-meses">${trilhaMeses(a.encs, dados.hoje)}</div>
-    ${a.pendentes.length && g.cd_status === 1 ? `<span class="disc-pendente">${icon('alerta')} Falta dizer se o encontro de ${diaMes(a.pendentes[0].data)} aconteceu</span>` : ''}
+    <div class="disc-passo ${passo.cls}"><span class="rot">${passo.rot}</span><b>${passo.data}</b><span class="sub">${passo.sub}</span></div>
+    ${g.cd_status === 1 ? `<div class="disc-ciclo ${a.estado.id}" title="${g.frequencia_dias === 45 ? 'Ciclo de 45 dias' : 'Ciclo de um mês'}"><i style="width:${cicloPct(g, a)}%"></i></div>` : ''}
+    <div class="disc-pe">${mostrar.length ? `<span class="disc-rostos">${mostrar.map((p) => foto(p.nome, urlFoto(p.id, p.foto_v))).join('')}</span>` : ''}
+      <span class="small muted">${g.membros.length ? esc(nomesCurtos(g.membros)) : 'Ninguém no grupo ainda'}</span></div>
+    <div class="disc-meses" aria-label="Últimos 6 meses">${trilhaMeses(a.encs, dados.hoje)}</div>
+    ${a.pendentes.length && g.cd_status === 1 ? `<span class="disc-pendente">${icon('alerta')} O encontro de ${diaMes(a.pendentes[0].data)} aconteceu? Toque para marcar</span>` : ''}
   </button>`;
 }
 
+// Primeiro quem precisa de atenção: atrasados (o mais atrasado antes), perto do prazo e, por fim, os em dia (pelo prazo)
+const URGENCIA = { atrasado: 0, perto: 1, em_dia: 2, encerrado: 3 };
+function ordenarPorUrgencia(grupos) {
+  return grupos.map((g) => ({ g, a: andamento(g, dados.hoje) }))
+    .sort((x, y) => URGENCIA[x.a.estado.id] - URGENCIA[y.a.estado.id] || (x.a.pendentes.length ? 0 : 1) - (y.a.pendentes.length ? 0 : 1) || x.a.prazo.localeCompare(y.a.prazo))
+    .map((x) => x.g);
+}
 function pintarGrupos(corpo, recarregar) {
   const { organiza, grupos } = dados;
   const ativos = grupos.filter((g) => g.cd_status === 1), encerrados = grupos.filter((g) => g.cd_status !== 1);
@@ -124,14 +151,14 @@ function pintarGrupos(corpo, recarregar) {
   const pessoas = new Set(ativos.flatMap((g) => g.membros.map((m) => m.id))).size;
   const semEquipe = organiza && !dados.equipe.length;
   corpo.innerHTML = `
-    ${organiza && ativos.length ? `<div class="numeros n3" style="margin-bottom:18px">
+    ${organiza && ativos.length ? `<div class="numeros n3 disc-numeros" style="margin-bottom:18px">
       <div><span class="rot">Grupos</span><div class="val">${ativos.length}</div><span class="det">${new Set(ativos.map((g) => g.discipulador_id)).size} discipulador(es)</span></div>
       <div><span class="rot">Pessoas sendo discipuladas</span><div class="val">${pessoas}</div><span class="det">Nos grupos ativos</span></div>
       <div><span class="rot">Em dia</span><div class="val">${estados.filter((x) => x === 'em_dia').length}<small class="muted" style="font-size:16px"> de ${ativos.length}</small></div>
         <span class="det">${estados.filter((x) => x === 'atrasado').length} atrasado(s), ${estados.filter((x) => x === 'perto').length} perto do prazo</span></div>
     </div>` : ''}
     ${semEquipe ? '<p class="msg aviso" style="margin-bottom:14px">Ainda não há ninguém no ministério Discipulado. Coloque os discipuladores em <a href="#/ministerios">Ministérios → Discipulado</a> para poder montar os grupos.</p>' : ''}
-    ${ativos.length ? `<div class="disc-grupos">${ativos.map(cartaoGrupo).join('')}</div>`
+    ${ativos.length ? `<div class="disc-grupos">${ordenarPorUrgencia(ativos).map(cartaoGrupo).join('')}</div>`
       : `<div class="painel vazio"><b>${organiza ? 'Nenhum grupo ainda' : 'Você ainda não tem um grupo'}</b>${organiza ? 'Crie o primeiro grupo: escolha o discipulador e quem ele vai acompanhar.' : 'Quando o líder do Discipulado montar o seu grupo, ele aparece aqui.'}
         ${organiza && !semEquipe ? `<br><button class="btn primary" id="disc-novo2">${icon('plus')} Novo grupo</button>` : ''}</div>`}
     ${encerrados.length ? `<details class="disc-encerrados mt"><summary>Grupos encerrados (${encerrados.length})</summary><div class="disc-grupos">${encerrados.map(cartaoGrupo).join('')}</div></details>` : ''}`;
@@ -141,42 +168,61 @@ function pintarGrupos(corpo, recarregar) {
 
 const mexeNoGrupo = (g) => dados.organiza || (g.discipulador_id && g.discipulador_id === dados.eu);
 
-// Janela do grupo: pessoas, encontros e o que fazer agora
+// Janela do grupo: o próximo passo em cima, a linha do tempo dos encontros e as pessoas
 function abrirGrupo(id, recarregar) {
   const g = dados.grupos.find((x) => x.id === id);
   if (!g) return;
-  const a = andamento(g, dados.hoje);
+  const a = andamento(g, dados.hoje), passo = proximoPasso(g, a);
   const mexe = mexeNoGrupo(g), ativo = g.cd_status === 1;
   const encs = [...a.encs].reverse();
+  const naoForam = a.encs.filter((e) => e.situacao === 'nao_aconteceu').length;
+  const item = (e) => {
+    const pendente = e.situacao === 'previsto' && e.data < dados.hoje;
+    const cls = pendente ? 'pendente' : e.situacao === 'previsto' ? (e.data >= dados.hoje ? 'futuro' : '') : e.situacao;
+    return `<li class="disc-tl-item ${cls} ${mexe ? 'clicavel' : ''}" data-enc="${e.id}"><i class="disc-tl-ponto"></i>
+      <div class="cresce"><span class="disc-tl-data"><b>${fmtData(e.data)}</b> ${diaSemana(e.data)}${e.hora ? `, ${e.hora.replace(':', 'h')}` : ''}</span>
+        ${e.tema ? `<span>${esc(e.tema)}</span>` : ''}${e.local ? `<small>${icon('local')}${esc(e.local)}</small>` : ''}${e.anotacoes ? `<small class="disc-nota">${esc(e.anotacoes)}</small>` : ''}</div>
+      ${pendente && mexe
+        ? `<span class="disc-marcar"><span class="small muted">Aconteceu?</span><button type="button" class="btn sm" data-marcar="aconteceu">Sim</button><button type="button" class="btn sm" data-marcar="nao_aconteceu">Não</button></span>`
+        : `<span class="tag ${pendente ? 'warn' : SITUACAO[e.situacao].tag}">${pendente ? 'Falta marcar' : SITUACAO[e.situacao].nome}</span>`}</li>`;
+  };
   janela({
     titulo: nomeGrupo(g),
     larga: true,
     avisarAoSair: false,
     corpo: `<div class="disc-janela">
-      <div class="disc-resumo">
-        <span class="tag ${a.estado.tag}">${a.estado.rot}</span>
-        <span class="small muted">${g.discipulador_nome ? `Discipulador: <b>${esc(g.discipulador_nome)}</b>` : 'Sem discipulador'} · ${g.frequencia_dias === 45 ? 'Encontro a cada 45 dias' : 'Encontro todo mês'}${ativo ? ` · ${a.proximo ? `Próximo em ${quando(a.proximo)}` : `Próximo até ${fmtData(a.prazo)}`}` : ''}</span>
+      <div class="disc-ficha-topo">
+        <div class="disc-passo grande ${passo.cls}"><span class="rot">${passo.rot}</span><b>${passo.data}</b><span class="sub">${passo.sub}</span>
+          ${ativo ? `<div class="disc-ciclo ${a.estado.id}"><i style="width:${cicloPct(g, a)}%"></i></div>` : ''}</div>
+        ${mexe && ativo ? `<div class="disc-acoes"><button type="button" class="btn primary" id="dg-encontro">${icon('agendaMais')} Marcar encontro</button>
+          <button type="button" class="btn" id="dg-editar">${icon('lapis')} ${dados.organiza ? 'Editar grupo' : 'Pessoas e observações'}</button></div>` : ''}
+        ${mexe && !ativo && dados.organiza ? `<div class="disc-acoes"><button type="button" class="btn" id="dg-reabrir">Reabrir grupo</button>
+          ${pode('acessos.gerenciar') ? `<button type="button" class="link-btn danger com-icone" id="dg-apagar">${icon('lixeira')}Apagar de vez</button>` : ''}</div>` : ''}
       </div>
+      <dl class="disc-meta">
+        <div><dt>Discipulador</dt><dd>${g.discipulador_nome ? esc(g.discipulador_nome) : '—'}</dd></div>
+        <div><dt>Frequência</dt><dd>${g.frequencia_dias === 45 ? 'A cada 45 dias' : 'Todo mês'}</dd></div>
+        <div><dt>Encontros</dt><dd>${a.feitos.length} ${a.feitos.length === 1 ? 'aconteceu' : 'aconteceram'}${naoForam ? `, ${naoForam} não` : ''}</dd></div>
+        <div><dt>Situação</dt><dd><span class="tag ${a.estado.tag}">${a.estado.rot}</span></dd></div>
+      </dl>
       ${g.observacoes ? `<p class="disc-obs">${esc(g.observacoes)}</p>` : ''}
-      ${mexe && ativo ? `<div class="disc-acoes"><button type="button" class="btn primary" id="dg-encontro">${icon('agendaMais')} ${a.pendentes.length ? 'Novo encontro' : 'Marcar encontro'}</button>
-        <button type="button" class="btn" id="dg-editar">${icon('lapis')} ${dados.organiza ? 'Editar grupo' : 'Pessoas e observações'}</button></div>` : ''}
-      ${mexe && !ativo && dados.organiza ? `<div class="disc-acoes"><button type="button" class="btn" id="dg-reabrir">Reabrir grupo</button>
-        ${pode('acessos.gerenciar') ? `<button type="button" class="link-btn danger com-icone" id="dg-apagar">${icon('lixeira')}Apagar de vez</button>` : ''}</div>` : ''}
       <div class="disc-colunas">
+        <section><h3>Encontros</h3>
+          <ol class="disc-tl">
+            ${ativo && !a.proximo ? `<li class="disc-tl-item vago"><i class="disc-tl-ponto"></i><div class="cresce"><span class="disc-tl-data"><b>${passo.rot.replace(/^Prazo do encontro era/, 'Prazo era')} ${fmtData(a.prazo)}</b></span>
+              <small>${a.encs.length ? 'O próximo encontro ainda não tem data.' : 'Coloque a data do primeiro encontro do grupo.'}</small></div>
+              ${mexe ? '<button type="button" class="btn sm" id="dg-encontro2">Marcar</button>' : ''}</li>` : ''}
+            ${encs.map(item).join('')}
+          </ol>
+          ${!encs.length && !ativo ? '<p class="muted small">Nenhum encontro registrado.</p>' : ''}</section>
         <section><h3>Pessoas <span class="muted">(${g.membros.length})</span></h3>
-          ${g.membros.length ? `<ul class="disc-pessoas">${g.membros.map((p) => `<li>${foto(p.nome, urlFoto(p.id, p.foto_v))}<span class="cresce">${nomeComRef(p)}${p.cd_status !== 1 ? ' <span class="tag">Arquivada</span>' : ''}<small>Desde ${fmtData(p.desde)}</small></span></li>`).join('')}</ul>`
-            : '<p class="muted small">Ninguém no grupo ainda.</p>'}</section>
-        <section><h3>Encontros <span class="muted">(${a.feitos.length} ${a.feitos.length === 1 ? 'aconteceu' : 'aconteceram'})</span></h3>
-          ${encs.length ? `<ul class="disc-encontros">${encs.map((e) => `<li class="${mexe ? 'clicavel' : ''}" data-enc="${e.id}">
-              <div class="cresce"><span><b>${quando(e)}</b>${e.tema ? ` · ${esc(e.tema)}` : ''}</span>${e.local ? `<small>${esc(e.local)}</small>` : ''}${e.anotacoes ? `<small class="disc-nota">${esc(e.anotacoes)}</small>` : ''}</div>
-              ${e.situacao === 'previsto' && e.data < dados.hoje && mexe
-                ? `<span class="disc-marcar"><button type="button" class="btn sm" data-marcar="aconteceu">Aconteceu</button><button type="button" class="btn sm" data-marcar="nao_aconteceu">Não aconteceu</button></span>`
-                : `<span class="tag ${SITUACAO[e.situacao].tag}">${SITUACAO[e.situacao].nome}</span>`}</li>`).join('')}</ul>`
-            : `<p class="muted small">Nenhum encontro registrado.${mexe && ativo ? ' Use "Marcar encontro" para colocar a data do próximo.' : ''}</p>`}</section>
+          ${g.membros.length ? `<ul class="disc-pessoas">${g.membros.map((p) => `<li>${foto(p.nome, urlFoto(p.id, p.foto_v))}<span class="cresce"><b>${esc(p.nome)}</b>${p.cd_status !== 1 ? ' <span class="tag">Arquivada</span>' : ''}<small>${p.referencia ? `${esc(p.referencia)} · ` : ''}Desde ${diaMes(p.desde)}</small></span></li>`).join('')}</ul>`
+            : `<p class="muted small">Ninguém no grupo ainda.${mexe && ativo ? ' Use "Editar grupo" para incluir.' : ''}</p>`}</section>
       </div></div>`,
     aoAbrir: (j, fechar) => {
       const depois = () => { fechar(); recarregar(g.id).catch(avisoErro); };
       j.querySelector('#dg-encontro')?.addEventListener('click', () => editarEncontro(g, null, depois));
+      j.querySelector('#dg-encontro2')?.addEventListener('click', () => editarEncontro(g, null, depois));
       j.querySelector('#dg-editar')?.addEventListener('click', () => editarGrupo(g, () => { fechar(); return recarregar(g.id); }));
       j.querySelector('#dg-reabrir')?.addEventListener('click', (e) => ocupado(e.currentTarget, async () => {
         try { await api('PUT', `/discipulado/grupos/${g.id}`, { ...corpoGrupo(g), ativo: true }); aviso('Grupo reaberto.'); depois(); } catch (err) { avisoErro(err); }
@@ -185,7 +231,7 @@ function abrirGrupo(id, recarregar) {
         if (!(await confirmar(`Apagar "${nomeGrupo(g)}" com todos os encontros? Isso não tem volta.`, { botao: 'Apagar de vez', perigo: true }))) return;
         try { await api('DELETE', `/discipulado/grupos/${g.id}`); aviso('Grupo apagado.'); fechar(); recarregar().catch(avisoErro); } catch (err) { avisoErro(err); }
       });
-      j.querySelector('.disc-encontros')?.addEventListener('click', async (ev) => {
+      j.querySelector('.disc-tl').addEventListener('click', async (ev) => {
         const li = ev.target.closest('[data-enc]'); if (!li || !mexe) return;
         const e = a.encs.find((x) => x.id === Number(li.dataset.enc));
         const marcar = ev.target.closest('[data-marcar]');
@@ -242,10 +288,11 @@ function editarGrupo(g, depois) {
         const t = busca.value.trim();
         if (!t) { achados.hidden = true; return; }
         const disc = Number(j.querySelector('#fg-disc')?.value || g?.discipulador_id || 0);
-        const l = filtrarPorNome(pessoasCache.filter((p) => !membros.some((m) => m.id === p.id) && p.id !== disc), t).slice(0, 8);
+        const todos = filtrarPorNome(pessoasCache.filter((p) => !membros.some((m) => m.id === p.id) && p.id !== disc), t), l = todos.slice(0, 12);
         achados.innerHTML = l.length ? l.map((p) => { const outro = p.grupo_id && p.grupo_id !== g?.id;
           return `<button type="button" data-pessoa="${p.id}" ${outro ? 'disabled' : ''}>${nomeComRef(p)}${outro ? `<small> · Já está em: ${esc(nomeDoGrupo(p.grupo_id))}</small>` : ''}</button>`; }).join('')
           : '<div class="auto-novo">Ninguém com esse nome no cadastro.</div>';
+        achados.innerHTML += maisAchados(todos.length, l.length);
         achados.hidden = false;
       };
       busca.addEventListener('input', procurar);
@@ -344,10 +391,17 @@ function pintarCalendario(corpo, recarregar) {
   for (let d = 1; d <= dias; d++) {
     const iso = `${mesCal}-${String(d).padStart(2, '0')}`;
     const doDia = encs.filter((e) => e.data === iso), prazoDia = prazos.filter((p) => p.a.prazo === iso);
+    // Cabem 3 por dia; com mais (vários prazos no mesmo dia, por exemplo) aparece "+N" e a lista do dia abre numa janela
+    const itens = [
+      ...doDia.map((e) => { const g = dados.grupos.find((x) => x.id === e.discipulado_id); return `<button type="button" class="dcal-ev ${e.situacao}${e.situacao === 'previsto' && iso < dados.hoje ? ' pendente' : ''}" data-grupo="${g.id}" title="${esc(nomeGrupo(g))}: ${SITUACAO[e.situacao].nome}">${esc(nomeGrupo(g))}</button>`; }),
+      ...prazoDia.map(({ g }) => `<button type="button" class="dcal-ev prazo" data-grupo="${g.id}" title="Prazo do próximo encontro">Prazo: ${esc(nomeGrupo(g))}</button>`),
+    ];
+    const cabe = itens.length > 3 ? 2 : 3;
     celulas.push(`<div class="dcal-dia ${iso === dados.hoje ? 'hoje' : ''}"><span class="dcal-n">${d}</span>
-      ${doDia.map((e) => { const g = dados.grupos.find((x) => x.id === e.discipulado_id); return `<button type="button" class="dcal-ev ${e.situacao}${e.situacao === 'previsto' && iso < dados.hoje ? ' pendente' : ''}" data-grupo="${g.id}" title="${esc(nomeGrupo(g))}: ${SITUACAO[e.situacao].nome}">${esc(nomeGrupo(g))}</button>`; }).join('')}
-      ${prazoDia.map(({ g }) => `<button type="button" class="dcal-ev prazo" data-grupo="${g.id}" title="Prazo do próximo encontro">Prazo: ${esc(nomeGrupo(g))}</button>`).join('')}</div>`);
+      ${itens.slice(0, cabe).join('')}${itens.length > cabe ? `<button type="button" class="dcal-mais" data-dia="${iso}">+${itens.length - cabe}</button>` : ''}</div>`);
   }
+  // Os atrasados sem data aparecem no topo do mês atual (o prazo deles ficou num mês que já passou)
+  const atrasados = gs.filter((g) => g.cd_status === 1).map((g) => ({ g, a: andamento(g, dados.hoje) })).filter(({ a }) => !a.proximo && a.prazo < dados.hoje);
   const listaMes = [...encs.map((e) => ({ data: e.data, e })), ...prazos.map((p) => ({ data: p.a.prazo, p }))].sort((x, y) => x.data.localeCompare(y.data));
   const feitos = encs.filter((e) => e.situacao === 'aconteceu').length;
   corpo.innerHTML = `<section class="painel">
@@ -357,6 +411,8 @@ function pintarCalendario(corpo, recarregar) {
       ${grupos.length > 1 ? `<select class="input" id="dcal-grupo" aria-label="Grupo"><option value="">Todos os grupos</option>${grupos.map((g) => `<option value="${g.id}" ${String(g.id) === filtroGrupo ? 'selected' : ''}>${esc(nomeGrupo(g))}</option>`).join('')}</select>` : ''}
       <span class="muted small dcal-resumo">${feitos} encontro${feitos === 1 ? '' : 's'} aconteceu${feitos === 1 ? '' : 'ram'} em ${gs.length} grupo${gs.length === 1 ? '' : 's'}</span>
     </div>
+    ${mesCal === dados.hoje.slice(0, 7) && atrasados.length ? `<div class="dcal-atrasados"><span>${atrasados.length === 1 ? 'Atrasado' : `${atrasados.length} atrasados`}, sem encontro marcado:</span>
+      ${atrasados.map(({ g, a }) => `<button type="button" class="dcal-ev prazo atrasado" data-grupo="${g.id}">${esc(nomeGrupo(g))} · prazo ${diaMes(a.prazo)}</button>`).join('')}</div>` : ''}
     <div class="dcal"><div class="dcal-sem">${['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((d) => `<span>${d}</span>`).join('')}</div><div class="dcal-grade">${celulas.join('')}</div></div>
     <div class="dcal-legenda small muted"><span><i class="aconteceu"></i>Aconteceu</span><span><i class="previsto"></i>Marcado</span><span><i class="nao_aconteceu"></i>Não aconteceu</span><span><i class="prazo"></i>Prazo sem encontro marcado</span></div>
   </section>
@@ -372,7 +428,18 @@ function pintarCalendario(corpo, recarregar) {
   corpo.querySelector('#dcal-prox').addEventListener('click', () => mudarMes(1));
   corpo.querySelector('#dcal-hoje')?.addEventListener('click', () => { mesCal = dados.hoje.slice(0, 7); pintarCalendario(corpo, recarregar); });
   corpo.querySelector('#dcal-grupo')?.addEventListener('change', (e) => { filtroGrupo = e.target.value; pintarCalendario(corpo, recarregar); });
-  corpo.onclick = (e) => { const b = e.target.closest('[data-grupo]'); if (b) abrirGrupo(Number(b.dataset.grupo), recarregar); };
+  corpo.onclick = (e) => {
+    const dia = e.target.closest('[data-dia]');
+    if (dia) {
+      const iso = dia.dataset.dia, l = listaMes.filter((x) => x.data === iso);
+      return janela({ titulo: `${diaSemana(iso)}, ${fmtData(iso)}`, avisarAoSair: false,
+        corpo: `<ul class="disc-encontros">${l.map(({ e, p }) => { const g = p ? p.g : dados.grupos.find((x) => x.id === e.discipulado_id);
+          return `<li class="clicavel" data-grupo="${g.id}"><div class="cresce"><b>${esc(nomeGrupo(g))}</b><small>${p ? 'Prazo para o próximo encontro' : `${SITUACAO[e.situacao].nome}${e.tema ? ` · ${esc(e.tema)}` : ''}`}</small></div>
+            <span class="tag ${p ? 'warn' : SITUACAO[e.situacao].tag}">${p ? 'Prazo' : SITUACAO[e.situacao].nome}</span></li>`; }).join('')}</ul>`,
+        aoAbrir: (j, fechar) => j.addEventListener('click', (ev) => { const b = ev.target.closest('[data-grupo]'); if (b) { fechar(); abrirGrupo(Number(b.dataset.grupo), recarregar); } }) });
+    }
+    const b = e.target.closest('[data-grupo]'); if (b) abrirGrupo(Number(b.dataset.grupo), recarregar);
+  };
 }
 
 // ---------- Materiais ----------

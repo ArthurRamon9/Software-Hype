@@ -1,7 +1,7 @@
 // Ministérios
 // © Arthur Ramon da Silva — Todos os direitos reservados.
 import { api, pode, preaquecer } from '../api.js';
-import { esc, aviso, avisoErro, ocupado, janela, confirmar, icon, filtrarPorNome } from '../ui.js';
+import { esc, aviso, avisoErro, ocupado, janela, confirmar, icon, filtrarPorNome, maisAchados } from '../ui.js';
 import { navegar } from '../app.js';
 
 // Paleta de cores para os ministérios (combina com o resto do sistema e funciona nos dois temas)
@@ -65,8 +65,10 @@ export async function render(conteudo) {
               <button type="button" data-tirar="${p.id}" title="Tirar do ministério" aria-label="Tirar ${esc(p.nome)}">${icon('xis')}</button></span>`).join('')
             || '<span class="hint">Ninguém ainda.</span>';
           const termo = busca.value.trim();
-          j.querySelector('#msug').innerHTML = termo ? filtrarPorNome(todas.filter((p) => !escolhidas.has(p.id)), termo).slice(0, 6)
-            .map((p) => `<button type="button" data-por="${p.id}">${esc(p.nome)}${p.referencia ? `<span>${esc(p.referencia)}</span>` : ''}</button>`).join('') : '';
+          const achados = termo ? filtrarPorNome(todas.filter((p) => !escolhidas.has(p.id)), termo) : [];
+          j.querySelector('#msug').innerHTML = termo ? (achados.slice(0, 12)
+            .map((p) => `<button type="button" data-por="${p.id}">${esc(p.nome)}${p.referencia ? `<span>${esc(p.referencia)}</span>` : ''}</button>`).join('')
+            || '<div class="auto-novo">Ninguém com esse nome no cadastro.</div>') + maisAchados(achados.length, 12) : '';
         };
         api('GET', `/ministerios/${m.id || 0}/pessoas`).then((t) => {
           todas = t; porId = new Map(todas.map((p) => [p.id, p]));

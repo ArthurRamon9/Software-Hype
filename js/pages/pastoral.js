@@ -3,7 +3,7 @@
 import { api, urlFoto, pode, sessao } from '../api.js';
 import {
   esc, $, icon, aviso, avisoErro, ocupado, janela, confirmar, foto, tagTipo, fmtData, haQuanto, linkWhats, semAcento,
-  estaNoHype, ultimaVez, filtrarPorNome, sextasDesde, fmtTel, maiuscula,
+  estaNoHype, ultimaVez, filtrarPorNome, combinaNome, sextasDesde, fmtTel, maiuscula,
 } from '../ui.js';
 import { atualizarContadores, parametrosHash } from '../app.js';
 
@@ -89,7 +89,7 @@ function escolherResponsavel(area, titulo, equipe, atual = null) {
         <div class="janela-acoes"><button type="button" class="btn" data-fechar>Fechar</button></div>`,
       aoAbrir: (j, fechar) => {
         const busca = j.querySelector('#pr-busca');
-        busca?.addEventListener('input', () => { const b = semAcento(busca.value); j.querySelectorAll('#pr-lista label').forEach((l) => { l.hidden = b && !semAcento(l.dataset.nome).includes(b); }); });
+        busca?.addEventListener('input', () => { j.querySelectorAll('#pr-lista label').forEach((l) => { l.hidden = !combinaNome(l.dataset.nome, busca.value); }); });
         busca?.focus();
         j.querySelector('#fp')?.addEventListener('submit', (e) => {
           e.preventDefault();

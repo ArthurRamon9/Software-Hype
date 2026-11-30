@@ -1,7 +1,7 @@
 // Acessos: usuários, grupos de permissão e registro de atividades
 // © Arthur Ramon da Silva — Todos os direitos reservados.
 import { api, sessao, urlFoto } from '../api.js';
-import { esc, aviso, avisoErro, ocupado, janela, confirmar, fmtData, foto, semAcento, filtrarPorNome, icon, haQuanto, maiuscula } from '../ui.js';
+import { esc, aviso, avisoErro, ocupado, janela, confirmar, fmtData, foto, filtrarPorNome, combinaNome, maisAchados, icon, haQuanto, maiuscula } from '../ui.js';
 import { atualizarContadores } from '../app.js';
 
 // "8 pessoas · Damaris, Érika, Leo e mais 5": com 20+ contas a lista inteira ficaria enorme (a completa fica no Editar)
@@ -47,9 +47,9 @@ async function escolherPessoa(u) {
         const busca = j.querySelector('#ep-busca');
         const pintar = () => {
           const termo = busca.value.trim();
-          const l = termo ? filtrarPorNome(cachePessoas, termo).slice(0, 30) : [];
+          const todos = termo ? filtrarPorNome(cachePessoas, termo) : [], l = todos.slice(0, 30);
           j.querySelector('#ep-lista').innerHTML = termo ? (l.map((p) => `<label><input type="radio" name="ep" value="${p.id}" ${p.ligada_a && p.ligada_a !== u.nome ? 'disabled' : ''}>
-            <span><b>${esc(p.nome)}</b><small>${[p.referencia, p.email, p.ligada_a && p.ligada_a !== u.nome ? `Já ligada à conta de ${p.ligada_a}` : ''].filter(Boolean).map(esc).join(' · ') || '—'}</small></span></label>`).join('') || '<p class="muted">Ninguém com esse nome.</p>') : '';
+            <span><b>${esc(p.nome)}</b><small>${[p.referencia, p.email, p.ligada_a && p.ligada_a !== u.nome ? `Já ligada à conta de ${p.ligada_a}` : ''].filter(Boolean).map(esc).join(' · ') || '—'}</small></span></label>`).join('') || '<p class="muted">Ninguém com esse nome.</p>') + maisAchados(todos.length, l.length) : '';
         };
         busca.addEventListener('input', pintar);
         j.querySelector('#ep-lista').addEventListener('change', (e) => { valor = Number(e.target.value); fechar(); });
@@ -195,7 +195,7 @@ export async function render(conteudo) {
       const gmConta = () => { const c = j.querySelectorAll('#gm-lista input:checked').length; j.querySelector('#gm-conta').textContent = c ? `· ${c} marcada${c === 1 ? '' : 's'}` : ''; };
       gmConta(); j.querySelector('#gm-lista')?.addEventListener('change', gmConta);
       const gmBusca = j.querySelector('#gm-busca');
-      gmBusca?.addEventListener('input', () => { const b = semAcento(gmBusca.value); j.querySelectorAll('#gm-lista label').forEach((l) => { l.hidden = !!b && !semAcento(l.dataset.nome).includes(b); }); });
+      gmBusca?.addEventListener('input', () => { j.querySelectorAll('#gm-lista label').forEach((l) => { l.hidden = !combinaNome(l.dataset.nome, gmBusca.value); }); });
       j.querySelector('#fg').addEventListener('submit', async (e) => {
         e.preventDefault();
         const membros = [...j.querySelectorAll('input[name=m]:checked')].map((c) => Number(c.value));

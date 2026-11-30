@@ -1738,8 +1738,9 @@ rota('GET', '/discipulado', async ({ usuario }) => {
   const p = { todos: todos ? 1 : 0, eu: euPessoa(usuario), fotos: podeVerFotos(usuario) ? 1 : 0 };
   const [grupos, membros, encontros, materiais, equipe] = await query(`
     SELECT d.id, d.nome, d.discipulador_id, p.nome AS discipulador_nome, p.telefone AS discipulador_telefone,
+           CASE WHEN @fotos = 1 THEN CONVERT(VARCHAR(30), df.dt_atualizacao, 126) END AS discipulador_foto_v,
            d.frequencia_dias, d.observacoes, d.cd_status, CONVERT(CHAR(10), d.dt_criacao, 126) AS desde
-      FROM dbo.discipulados d LEFT JOIN dbo.pessoas p ON p.id = d.discipulador_id
+      FROM dbo.discipulados d LEFT JOIN dbo.pessoas p ON p.id = d.discipulador_id LEFT JOIN dbo.pessoas_foto df ON df.pessoa_id = d.discipulador_id
      WHERE @todos = 1 OR d.discipulador_id = @eu
      ORDER BY d.cd_status DESC, p.nome, d.id;
     SELECT m.discipulado_id, p.id, p.nome, p.referencia, p.tipo, p.telefone, p.cd_status,

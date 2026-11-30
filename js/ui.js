@@ -237,13 +237,25 @@ export function textoUltimaVez(iso) {
   return meses >= 12 ? 'Há mais de um ano' : `Há ${meses} ${meses === 1 ? 'mês' : 'meses'}`;
 }
 export const minuscula = (t) => (t ? t[0].toLowerCase() + t.slice(1) : t);
-// Busca pelo começo do nome (como LIKE 'ana%'); se ninguém começar assim, tenta o começo do sobrenome
-export function filtrarPorNome(lista, termo, nomeDe = (x) => x.nome) {
-  const b = semAcento(termo).trim();
-  if (!b) return lista;
-  const comeca = lista.filter((x) => semAcento(nomeDe(x)).startsWith(b));
-  return comeca.length ? comeca : lista.filter((x) => semAcento(nomeDe(x)).split(/\s+/).some((w) => w.startsWith(b)));
+// Busca de nomes: cada palavra digitada precisa ser o começo de alguma palavra do nome, em qualquer ordem.
+// "lucas" acha "Lucas Henrique Bozio"; "lucas bozio" e "bozio" também. Sem acento e sem diferença de maiúscula.
+export function combinaNome(texto, termo) {
+  const partes = semAcento(termo).trim().split(/\s+/).filter(Boolean);
+  if (!partes.length) return true;
+  const palavras = semAcento(texto).split(/[\s()\-.,/]+/).filter(Boolean);
+  return partes.every((p) => palavras.some((w) => w.startsWith(p)));
 }
+// Filtra uma lista pelo nome; quem começa exatamente com o que foi digitado vem primeiro (a ordem da lista se mantém)
+export function filtrarPorNome(lista, termo, nomeDe = (x) => x.nome) {
+  const b = semAcento(termo).trim().replace(/\s+/g, ' ');
+  if (!b) return lista;
+  const achados = lista.filter((x) => combinaNome(nomeDe(x), b));
+  const primeiro = achados.filter((x) => semAcento(nomeDe(x)).startsWith(b));
+  return primeiro.length === achados.length ? achados : [...primeiro, ...achados.filter((x) => !semAcento(nomeDe(x)).startsWith(b))];
+}
+// Rodapé de uma lista de busca cortada: avisa que tem mais gente com esse nome (ninguém some sem aviso)
+export const maisAchados = (total, mostrados) => (total > mostrados
+  ? `<div class="auto-novo">Mais ${total - mostrados} com esse nome. Digite também o sobrenome.</div>` : '');
 // Bolinha: verde = vem vindo (até 3 semanas), amarela = sumindo (até 3 meses), escura = afastado
 export function estadoFreq(p) {
   if (!estaNoHype(p)) return 'nao';

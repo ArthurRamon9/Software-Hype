@@ -3,7 +3,7 @@
 // Todo mundo vê as escalas de todos; só o líder do ministério (ou administrador) altera.
 // © Arthur Ramon da Silva — Todos os direitos reservados.
 import { api, sessao, pode as podeGeral } from '../api.js';
-import { esc, $, icon, aviso, avisoErro, janela, confirmar, isoLocal, semAcento, ocupado, menuAcoes } from '../ui.js';
+import { esc, $, icon, aviso, avisoErro, janela, confirmar, isoLocal, semAcento, combinaNome, ocupado, menuAcoes } from '../ui.js';
 import { ENG } from './engajamento.js';
 import { abrirWhatsApp, ehCelular } from '../whats.js';
 import { baixarXLSX } from '../xlsx.js';
@@ -249,7 +249,7 @@ function montarSexta({ m, naCelula, emOutro, recarregar }, data) {
       j.querySelector('#ms-lista')?.addEventListener('change', () => { j.alterou = true; conta(); });
       j.querySelector('#ms-limpar').addEventListener('click', () => { marcados().forEach((c) => { c.checked = false; }); j.alterou = true; conta(); });
       const busca = j.querySelector('#ms-busca');
-      busca?.addEventListener('input', () => { const b = semAcento(busca.value); j.querySelectorAll('.ms-linha').forEach((l) => { l.hidden = b && !semAcento(l.dataset.nome).includes(b); }); });
+      busca?.addEventListener('input', () => { j.querySelectorAll('.ms-linha').forEach((l) => { l.hidden = !combinaNome(l.dataset.nome, busca.value); }); });
       j.querySelector('#ms-ok')?.addEventListener('click', (e) => ocupado(e.currentTarget, async () => {
         const itens = marcados().map((c) => ({ pessoa_id: Number(c.dataset.p), funcao: c.dataset.f || null }));
         // vai junto como estava ao abrir: se outro líder mexeu nesta sexta ao mesmo tempo, o que ele fez não se perde
