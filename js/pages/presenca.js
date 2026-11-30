@@ -5,6 +5,7 @@ import { esc, $, aviso, avisoErro, ocupado, confirmar, janela, foto, TIPOS, isoL
 import { atualizarContadores, navegar } from '../app.js';
 
 let dataSel = null;
+let foraAberta = false;   // a parte "Fora da lista" fica aberta ou fechada entre uma sexta e outra
 
 export async function render(conteudo) {
   dataSel = dataSel || isoLocal(ultimaSexta());
@@ -50,10 +51,14 @@ async function desenhar(conteudo, manter = {}) {
         <div class="tema-botoes"><button type="button" class="btn sm" id="tema-cancelar">Cancelar</button><button type="button" class="btn sm primary" id="tema-salvar">Salvar tema</button></div>
       </div>
       <div class="filtros">
-        <input class="input busca" id="busca" type="search" placeholder="Procurar pelo nome" title="A busca acha também quem está afastado" autocomplete="off">
+        <input class="input busca" id="busca" type="search" placeholder="Procurar pelo nome" title="A busca acha todo o cadastro, inclusive quem está fora da lista" autocomplete="off">
         <label class="check small"><input type="checkbox" id="so-faltam" ${soFaltam ? 'checked' : ''}>Só quem falta marcar</label>
       </div>
       <div class="chamada" id="chamada"></div>
+      <div class="fora-lista" id="fora" hidden>
+        <button type="button" class="fora-topo" id="fora-abrir" aria-expanded="false"></button>
+        <div class="chamada" id="fora-lista" hidden></div>
+      </div>
       <div class="barra-salvar">
         <button class="btn" id="resto" ${futura ? 'disabled' : ''} title="Quem não foi marcado entra como falta">${icon('xis')}<span class="so-computador-inline">Marcar restantes como ausentes</span><span class="so-mobile-inline">Restantes ausentes</span></button>
         <button class="btn primary" id="salvar" ${futura ? 'disabled' : ''}>Salvar chamada</button>
@@ -71,23 +76,41 @@ async function desenhar(conteudo, manter = {}) {
   const linha = (p) => {
     const v = marca.get(p.id), j = just.get(p.id);
     return `<div data-id="${p.id}" class="${v === true ? 'marcado-p' : v === false ? 'marcado-f' : ''}">${foto(p.nome, urlFoto(p.id, p.foto_v))}
-      <div class="nome"><b>${esc(p.nome)}${p.referencia ? ` <span class="ref">${esc(p.referencia)}</span>` : ''}</b><span>${TIPOS[p.tipo]}${p.cd_status === 1 ? '' : ' · Arquivada (sai do arquivo se vier)'}${v === false ? ` · <button class="link-btn small" data-just>${j ? esc(j) : 'Justificar'}</button>` : ''}</span></div>
+      <div class="nome"><b>${esc(p.nome)}${p.referencia ? ` <span class="ref">${esc(p.referencia)}</span>` : ''}</b><span>${TIPOS[p.tipo]}${esperado(p) ? '' : ` · ${motivo(p)}`}${v === false ? ` · <button class="link-btn small" data-just>${j ? esc(j) : 'Justificar'}</button>` : ''}</span></div>
       <div class="pf"><button data-v="1" class="${v === true ? 'p' : ''}" aria-label="Presente" title="Veio" ${futura ? 'disabled' : ''}>${icon('check')}</button><button data-v="0" class="${v === false ? 'f' : ''}" aria-label="Faltou" title="Faltou" ${futura ? 'disabled' : ''}>${icon('xis')}</button></div></div>`;
   };
   // A chamada mostra quem está "no Hype" (veio nos últimos 3 meses ou acabou de ser cadastrado).
   // Quem está afastado ou é ex-visitante aparece na busca; se for marcado, entra na lista.
+  // Quem fica de fora não some: vai para a parte "Fora da lista" no fim, com o motivo.
   const esperado = (p) => p.tipo !== 'ex_visitante' && p.cd_status === 1 && estaNoHype(p);
+  const motivo = (p) => {
+    if (p.cd_status !== 1) return 'Arquivada (sai do arquivo se vier)';
+    if (p.tipo === 'ex_visitante') return 'Fora da chamada pela situação';
+    if (p.ultima_presenca) return `Afastado: não vem desde ${fmtData(p.ultima_presenca)}`;
+    return `Cadastrado em ${fmtData(p.data_cadastro)} e nunca marcado presente`;
+  };
   const visiveis = () => {
     if (busca.trim()) return filtrarPorNome(lista, busca);   // começo do nome, como LIKE 'ana%'
     return lista.filter((p) => (soFaltam ? esperado(p) && !marca.has(p.id) : esperado(p) || marca.has(p.id)));
   };
+  let fora = [];   // quem estava fora da lista na última pintura (fica parado ao marcar, para a tela não pular)
+  const pintarFora = () => {
+    $('#fora').hidden = !!busca.trim() || !fora.length;
+    $('#fora-abrir').setAttribute('aria-expanded', foraAberta);
+    $('#fora-abrir').innerHTML = `<span><b>Fora da lista: ${fora.length} ${fora.length === 1 ? 'pessoa' : 'pessoas'}</b>
+      <span class="muted small">Afastados, arquivados, ex-visitantes e cadastros sem presença. Dá para marcar daqui.</span></span><span class="fora-seta" aria-hidden="true">${foraAberta ? 'Fechar' : 'Mostrar'}</span>`;
+    $('#fora-lista').hidden = !foraAberta;
+    $('#fora-lista').innerHTML = foraAberta ? fora.map(linha).join('') : '';
+  };
   const pintar = () => {
     const v = visiveis();
     $('#chamada').innerHTML = v.length ? v.map(linha).join('') : `<div class="vazio">${!lista.length ? '<b>Ninguém para chamar ainda</b>Cadastre as pessoas na aba Pessoas (ou importe a planilha) e volte aqui.' : busca.trim() ? 'Ninguém com esse nome.' : 'Todo mundo já foi marcado.'}</div>`;
+    fora = soFaltam ? [] : lista.filter((p) => !esperado(p) && !marca.has(p.id));
+    pintarFora();
     contar();
   };
   const repintarLinha = (pid) => {
-    const el = $(`#chamada [data-id="${pid}"]`);
+    const el = conteudo.querySelector(`#chamada [data-id="${pid}"], #fora-lista [data-id="${pid}"]`);
     if (el) { if (soFaltam && !busca.trim() && marca.has(pid)) el.remove(); else el.outerHTML = linha(lista.find((x) => x.id === pid)); }
     contar();
   };
@@ -99,7 +122,7 @@ async function desenhar(conteudo, manter = {}) {
     mudou.set(pid, { presente, auto });
   };
 
-  $('#chamada').addEventListener('click', (e) => {
+  const aoClicar = (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     const pid = Number(b.closest('[data-id]').dataset.id);
     if (b.hasAttribute('data-just')) {
@@ -121,7 +144,10 @@ async function desenhar(conteudo, manter = {}) {
     alterou();
     // A busca continua como estava (a pessoa pode marcar vários do mesmo nome); o "x" do campo limpa
     repintarLinha(pid);
-  });
+  };
+  $('#chamada').addEventListener('click', aoClicar);
+  $('#fora-lista').addEventListener('click', aoClicar);
+  $('#fora-abrir').addEventListener('click', () => { foraAberta = !foraAberta; pintarFora(); });
 
   $('#busca').addEventListener('input', (e) => { busca = e.target.value; pintar(); });
   $('#so-faltam').addEventListener('change', (e) => { soFaltam = e.target.checked; pintar(); });
