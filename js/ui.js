@@ -285,9 +285,10 @@ export function autocompletar(input, opcoes, { novo = null, max = 8 } = {}) {
       + (extra ? `<div class="auto-novo">${esc(extra)}</div>` : '');
     lista.hidden = !lista.innerHTML;
   };
-  const escolher = (i) => { input.value = visiveis[i]; fechar(); input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); };
+  let escolhendo = false;
+  const escolher = (i) => { input.value = visiveis[i]; fechar(); escolhendo = true; input.dispatchEvent(new Event('input', { bubbles: true })); escolhendo = false; input.dispatchEvent(new Event('change', { bubbles: true })); };
   input.addEventListener('focus', () => { marcada = -1; pintar(); });
-  input.addEventListener('input', () => { marcada = -1; pintar(); });
+  input.addEventListener('input', () => { marcada = -1; if (!escolhendo) pintar(); });
   input.addEventListener('blur', () => setTimeout(fechar, 150));
   input.addEventListener('keydown', (e) => {
     if (lista.hidden) return;

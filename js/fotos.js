@@ -13,7 +13,7 @@ function abrirBanco() {
       try {
         const r = indexedDB.open('hype-fotos', 1);
         r.onupgradeneeded = () => r.result.createObjectStore('mini');
-        r.onsuccess = () => ok(r.result);
+        r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); };
         r.onerror = () => ok(null);
       } catch { ok(null); }
     });
@@ -130,6 +130,10 @@ export function ligarFotos() {
 // Ao sair da conta: as fotos guardadas neste aparelho são apagadas (computador compartilhado)
 export function esquecerFotos() {
   memoria.clear();
-  try { indexedDB.deleteDatabase('hype-fotos'); } catch { /* nada a apagar */ }
+  const aberto = banco;
   banco = null;
+  // Fecha a conexão antes de apagar: com ela aberta o apagar fica esperando e trava o próximo login
+  Promise.resolve(aberto).then((db) => db?.close()).finally(() => {
+    try { indexedDB.deleteDatabase('hype-fotos'); } catch { /* nada a apagar */ }
+  });
 }

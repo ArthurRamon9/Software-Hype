@@ -1,6 +1,6 @@
 // Relatórios: semana, mês e ano
 // © Arthur Ramon da Silva — Todos os direitos reservados.
-import { api, pode, sessao } from '../api.js';
+import { api, pode } from '../api.js';
 import { esc, $, $$, tagTipo, fmtData, fmtDiaMes, parseISO, isoLocal, pct, TIPOS, ehMembro, direitos } from '../ui.js';
 import { baixarXLSX } from '../xlsx.js';
 

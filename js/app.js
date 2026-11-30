@@ -80,7 +80,8 @@ const MENU = [
   { href: '/acessos', rotulo: 'Acessos', ic: 'acessos', cont: 'pendentes', perm: ['acessos.gerenciar'] },
 ];
 const permitido = (perms) => !perms || (typeof perms === 'function' ? perms() : podeAlgum(...perms));
-const contadores = { pastoral: 0, pendentes: 0, integracao: 0, sugestoes: 0, novidade: null, engajamento: [], engajamentoN: 0 };
+const CONTADORES_ZERADOS = { pastoral: 0, pendentes: 0, integracao: 0, sugestoes: 0, novidade: null, engajamento: [], engajamentoN: 0 };
+const contadores = { ...CONTADORES_ZERADOS };
 
 // Novidades: a última sprint fechada que esta pessoa ainda não viu (marca fica no navegador)
 const CHAVE_NOVIDADE = 'hype_novidade_vista';
@@ -118,6 +119,7 @@ function casar(caminho) {
     const a = padrao.split('/'), b = caminho.split('/');
     if (a.length !== b.length) continue;
     const params = {};
+    try { b.forEach(decodeURIComponent); } catch { return null; }   // link com % quebrado: vai para o Início
     if (a.every((s, i) => (s.startsWith(':') ? ((params[s.slice(1)] = decodeURIComponent(b[i])), true) : s === b[i]))) return { fn, params, req };
   }
   return null;
@@ -243,6 +245,7 @@ export async function atualizarContadores() {
 export async function sair() {
   try { await api('POST', '/auth/sair'); } catch {}
   esquecerFotos();
+  Object.assign(contadores, CONTADORES_ZERADOS, { engajamento: [] });   // a próxima conta não vê os avisos desta
   sessao.usuario = null;
   app.innerHTML = '';
   navegar('/entrar');
@@ -275,7 +278,7 @@ async function iniciar() {
   document.addEventListener('touchstart', esquentar, { passive: true });
   // Outra pessoa mudou algo que esta tela mostra: redesenha sem piscar (se ninguém estiver digitando ou com janela aberta)
   window.addEventListener('hype:atualizou', (e) => {
-    if (!usadosNaTela.has(e.detail) || document.querySelector('.fundo, .pop-campo')) return;
+    if (!usadosNaTela.has(e.detail) || document.querySelector('.fundo, .pop-campo, .menu-acoes')) return;
     const c = $('#conteudo');
     if (!c || c.dataset.alterado === '1') return;
     const foco = document.activeElement;

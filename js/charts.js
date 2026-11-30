@@ -17,7 +17,7 @@ function carregarChart() {
   carregando ||= new Promise((ok, falhou) => {
     const s = document.createElement('script');
     s.src = 'assets/vendor/chart.umd.min.js';
-    s.onload = () => ok(window.Chart);
+    s.onload = () => (window.Chart ? ok(window.Chart) : (carregando = null, falhou(new Error('Chart.js'))));
     s.onerror = () => { carregando = null; falhou(new Error('Chart.js')); };
     document.head.appendChild(s);
   });
@@ -36,11 +36,12 @@ function configurar(C) {
 function desenhar(canvas, montar) {
   let grafico = null, cancelado = false;
   const pronto = (C) => { if (!cancelado && canvas.isConnected) grafico = new C(canvas, montar()); };
-  if (window.Chart) pronto(configurar(window.Chart));
-  else carregarChart().then((C) => pronto(configurar(C)), () => {
+  const indisponivel = () => {
     const caixa = canvas.closest('.grafico');
     if (caixa && !cancelado) caixa.innerHTML = '<p class="muted small">Gráfico indisponível. Os números estão na tabela abaixo.</p>';
-  });
+  };
+  if (window.Chart) pronto(configurar(window.Chart));
+  else carregarChart().then((C) => pronto(configurar(C))).catch(indisponivel);
   return { destroy() { cancelado = true; grafico?.destroy(); } };
 }
 
