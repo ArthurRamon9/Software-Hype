@@ -209,11 +209,6 @@ select.input { padding-right: 6px; }
 .numeros.n2 { grid-template-columns: 1fr 1fr; }
 .numeros.n3 { grid-template-columns: repeat(3, 1fr); }
 .numeros > div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; box-shadow: var(--sombra); position: relative; overflow: hidden; }
-.numeros > div::before { content: ''; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--cor, var(--accent)); }
-.numeros > div:nth-child(1) { --cor: var(--accent); }
-.numeros > div:nth-child(2) { --cor: #2a78d6; }
-.numeros > div:nth-child(3) { --cor: #1f8a57; }
-.numeros > div:nth-child(4) { --cor: #c2417a; }
 .numeros .rot { font-size: 13px; color: var(--ink-2); font-weight: 550; }
 .numeros .val { font-family: var(--destaque); font-size: 34px; font-weight: 400; margin: 4px 0 2px; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
 .numeros .det { font-size: 12.5px; color: var(--muted); }
@@ -689,10 +684,6 @@ a.marca, a.marca:hover { text-decoration: none; color: inherit; }
 /* ---------- Identidade do Hype ---------- */
 .conteudo h1, .ola h1, .acesso h1 { font-family: var(--destaque); font-weight: 400; letter-spacing: .01em; font-style: italic; text-transform: uppercase; }
 .lateral .marca, .topo-mobile .marca { font-family: var(--destaque); font-weight: 400; font-style: italic; text-transform: uppercase; letter-spacing: .03em; font-size: 17px; }
-.numeros > div:nth-child(1) { --cor: var(--accent); }
-.numeros > div:nth-child(2) { --cor: #19b8d4; }
-.numeros > div:nth-child(3) { --cor: #e8336d; }
-.numeros > div:nth-child(4) { --cor: #f5b700; }
 
 /* ---------- Tema escuro ---------- */
 [data-tema="escuro"] {
@@ -1563,3 +1554,16 @@ a.sem-link { color: inherit; cursor: default; text-decoration: none; }
 .tag-cel { display: none; }
 @media (max-width: 760px) { .nome-ref .tag-cel { display: block; margin-top: 3px; } .nome-ref .tag-cel .tag { white-space: nowrap; } .tabela .nome-ref b { white-space: normal; } }
 #mostrar-filtros[aria-expanded="true"] { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+
+/* Toques: sem o clarão azul do celular; linhas e cartões respondem ao dedo */
+html { -webkit-tap-highlight-color: transparent; }
+@media (hover: none) {
+  .tabela tr.clicavel:active td, a.linha:active, .lista > a:active, .menu a:active, .nav-mobile a:active { background: var(--sunken); }
+  .nav-mobile a:active svg.i { transform: scale(.9); }
+}
+.nav-mobile a svg.i { transition: transform .12s; }
+/* Janelas: crescem um pouco no computador e sobem do pé da tela no celular */
+@keyframes janela-entra { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+@keyframes janela-sobe { from { transform: translateY(40px); opacity: .6; } }
+.janela { animation: janela-entra .18s cubic-bezier(.2, .8, .3, 1); }
+@media (max-width: 760px) { .janela { animation-name: janela-sobe; animation-duration: .22s; } }
