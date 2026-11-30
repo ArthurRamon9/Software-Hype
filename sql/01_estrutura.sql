@@ -865,3 +865,79 @@ CREATE TABLE dbo.pastoral_dispensas (
     dt_criacao  DATETIME2(0) NOT NULL CONSTRAINT df_pd_criacao DEFAULT SYSUTCDATETIME()
 );
 GO
+
+/* =====================================================================
+   v13 — Discipulado (pedido do Lucas Bozio)
+   Grupos pequenos: cada discipulador acompanha as suas pessoas e registra os encontros
+   (um por mês ou a cada 45 dias). O líder do ministério Discipulado e os administradores veem todos.
+   Só acrescenta: o site antigo continua funcionando com o banco novo.
+   ===================================================================== */
+MERGE dbo.permissoes AS t
+USING (VALUES ('discipulado.ver_todos', N'Discipulado: ver e organizar todos os grupos e materiais (sem isso, só o líder do ministério e os discipuladores)', 39))
+  AS s (codigo, descricao, ordem) ON t.codigo = s.codigo
+WHEN MATCHED THEN UPDATE SET descricao = s.descricao, ordem = s.ordem
+WHEN NOT MATCHED THEN INSERT (codigo, descricao, ordem) VALUES (s.codigo, s.descricao, s.ordem);
+-- Administradores sempre têm todas as permissões
+INSERT INTO dbo.grupo_permissao (grupo_id, permissao)
+SELECT g.id, p.codigo FROM dbo.grupos g CROSS JOIN dbo.permissoes p
+WHERE g.sistema = 1 AND NOT EXISTS (SELECT 1 FROM dbo.grupo_permissao x WHERE x.grupo_id = g.id AND x.permissao = p.codigo);
+GO
+-- Ministério Discipulado (criado uma vez só; o líder é escolhido em Ministérios)
+IF NOT EXISTS (SELECT 1 FROM dbo.sementes WHERE chave = N'ministerio:Discipulado')
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM dbo.ministerios WHERE nome = N'Discipulado')
+        INSERT INTO dbo.ministerios (nome, descricao, cor) VALUES (N'Discipulado', N'Discipuladores dos grupos pequenos', '#8a5a2b');
+    INSERT INTO dbo.sementes (chave) VALUES (N'ministerio:Discipulado');
+END
+GO
+-- O grupo: quem discipula e de quanto em quanto tempo deve ter encontro
+IF OBJECT_ID('dbo.discipulados') IS NULL
+CREATE TABLE dbo.discipulados (
+    id              INT IDENTITY(1,1) CONSTRAINT pk_discipulados PRIMARY KEY,
+    nome            NVARCHAR(80)   NULL,          -- opcional (sem nome, o site mostra "Grupo do <discipulador>")
+    discipulador_id INT            NULL,          -- pessoa do cadastro (sem FK: o histórico fica se a pessoa sair)
+    frequencia_dias SMALLINT       NOT NULL CONSTRAINT df_disc_freq DEFAULT 30
+                    CONSTRAINT ck_disc_freq CHECK (frequencia_dias IN (30, 45)),
+    observacoes     NVARCHAR(1000) NULL,
+    cd_status       TINYINT        NOT NULL CONSTRAINT df_disc_status DEFAULT 1
+                    CONSTRAINT ck_disc_status CHECK (cd_status IN (0,1)),   -- 0 = grupo encerrado
+    criado_por      INT            NULL,
+    dt_criacao      DATETIME2(0)   NOT NULL CONSTRAINT df_disc_criacao DEFAULT SYSUTCDATETIME()
+);
+-- Quem está sendo discipulado em cada grupo
+IF OBJECT_ID('dbo.discipulado_membros') IS NULL
+CREATE TABLE dbo.discipulado_membros (
+    discipulado_id INT  NOT NULL CONSTRAINT fk_dm_disc REFERENCES dbo.discipulados(id) ON DELETE CASCADE,
+    pessoa_id      INT  NOT NULL CONSTRAINT fk_dm_pessoa REFERENCES dbo.pessoas(id) ON DELETE CASCADE,
+    dt_entrada     DATE NOT NULL CONSTRAINT df_dm_entrada DEFAULT CAST(GETDATE() AS DATE),
+    CONSTRAINT pk_discipulado_membros PRIMARY KEY (discipulado_id, pessoa_id)
+);
+-- Os encontros: marcado (previsto), aconteceu ou não aconteceu
+IF OBJECT_ID('dbo.discipulado_encontros') IS NULL
+CREATE TABLE dbo.discipulado_encontros (
+    id             INT IDENTITY(1,1) CONSTRAINT pk_discipulado_encontros PRIMARY KEY,
+    discipulado_id INT            NOT NULL CONSTRAINT fk_de_disc REFERENCES dbo.discipulados(id) ON DELETE CASCADE,
+    data           DATE           NOT NULL,
+    hora           CHAR(5)        NULL,
+    local          NVARCHAR(150)  NULL,
+    tema           NVARCHAR(200)  NULL,
+    situacao       VARCHAR(14)    NOT NULL CONSTRAINT df_de_situacao DEFAULT 'previsto'
+                   CONSTRAINT ck_de_situacao CHECK (situacao IN ('previsto', 'aconteceu', 'nao_aconteceu')),
+    anotacoes      NVARCHAR(2000) NULL,
+    criado_por     INT            NULL,
+    dt_criacao     DATETIME2(0)   NOT NULL CONSTRAINT df_de_criacao DEFAULT SYSUTCDATETIME()
+);
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_disc_encontros')
+    CREATE INDEX ix_disc_encontros ON dbo.discipulado_encontros (discipulado_id, data);
+-- Materiais de estudo para os discipuladores (só o link: o arquivo fica no Drive, YouTube...)
+IF OBJECT_ID('dbo.discipulado_materiais') IS NULL
+CREATE TABLE dbo.discipulado_materiais (
+    id          INT IDENTITY(1,1) CONSTRAINT pk_discipulado_materiais PRIMARY KEY,
+    titulo      NVARCHAR(200) NOT NULL,
+    categoria   VARCHAR(12)   NOT NULL CONSTRAINT ck_dmat_categoria CHECK (categoria IN ('pessoal', 'teologia', 'encontro')),
+    descricao   NVARCHAR(500) NULL,
+    url         NVARCHAR(500) NULL,
+    criado_por  INT           NULL,
+    dt_criacao  DATETIME2(0)  NOT NULL CONSTRAINT df_dmat_criacao DEFAULT SYSUTCDATETIME()
+);
+GO

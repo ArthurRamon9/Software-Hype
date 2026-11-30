@@ -10,6 +10,7 @@ import * as inicio from './pages/inicio.js';
 import * as pessoas from './pages/pessoas.js';
 import * as presenca from './pages/presenca.js';
 import * as pastoral from './pages/pastoral.js';
+import * as discipulado from './pages/discipulado.js';
 import * as relatorios from './pages/relatorios.js';
 import * as engajamento from './pages/engajamento.js';
 import * as ministerios from './pages/ministerios.js';
@@ -43,6 +44,7 @@ const PRIVADAS = [
   ['/presenca', presenca.render, ['presenca.marcar']],
   ['/pastoral', pastoral.render, ['pastoral.ver']],
   ['/integracao', pastoral.renderIntegracao, ['integracao.ver']],
+  ['/discipulado', discipulado.render, () => discipulado.veDiscipulado()],
   ['/relatorios', relatorios.render, ['relatorios.ver']],
   ['/engajamento', engajamento.render, () => engajamento.veEngajamento()],
   ['/ministerios', ministerios.render],   // todos veem (só olhar); editar é de quem tem ministerios.editar
@@ -58,7 +60,7 @@ const PRIVADAS = [
 // O que cada tela busca primeiro: o menu já começa a buscar quando a pessoa passa o mouse ou toca
 const proximaSextaMes = () => { const d = new Date(); d.setHours(12); while (d.getDay() !== 5) d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const BUSCA_DA_TELA = {
-  '/': () => ['/painel'], '/pessoas': () => ['/pessoas', '/ministerios'], '/integracao': () => ['/integracao'], '/pastoral': () => ['/pastoral'],
+  '/': () => ['/painel'], '/pessoas': () => ['/pessoas', '/ministerios'], '/integracao': () => ['/integracao'], '/pastoral': () => ['/pastoral'], '/discipulado': () => ['/discipulado'],
   '/relatorios': () => ['/encontros'], '/escalas': () => [`/escalas?mes=${proximaSextaMes()}`, '/escalas/minhas'], '/agenda': () => ['/agenda?periodo=proximas'],
   '/ministerios': () => ['/ministerios'], '/acessos': () => ['/acessos'], '/financeiro': () => [`/financeiro?ano=${new Date().getFullYear()}`], '/documentos': () => ['/documentos'], '/sugestoes': () => ['/sugestoes'], '/engajamento': () => ['/engajamento?'],
 };
@@ -68,6 +70,7 @@ const MENU = [
   { href: '/presenca', rotulo: 'Presença', ic: 'presenca', mob: true, perm: ['presenca.marcar'] },
   { href: '/integracao', rotulo: 'Integração', ic: 'integracao', mob: true, cont: 'integracao', perm: ['integracao.ver'] },
   { href: '/pastoral', rotulo: 'Pastoral', ic: 'pastoral', mob: true, cont: 'pastoral', perm: ['pastoral.ver'] },
+  { href: '/discipulado', rotulo: 'Discipulado', ic: 'discipulado', mob: true, perm: () => discipulado.veDiscipulado() },
   { href: '/relatorios', rotulo: 'Relatórios', ic: 'relatorios', mob: true, perm: ['relatorios.ver'] },
   { href: '/escalas', rotulo: 'Escalas', ic: 'escalas', mob: true },
   { href: '/engajamento', rotulo: 'Engajamento', ic: 'engajamento', mob: true, cont: 'engajamentoN', perm: () => engajamento.veEngajamento() },
