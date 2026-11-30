@@ -144,6 +144,15 @@ Se voltar, é só procurar o nome na chamada: ao ser marcada presente, sai do ar
 Toda conta liberada já vê, sem grupo nenhum: Início, Escalas, Agenda, Documentos, Ministérios (só olhar) e Sugestões.
 O líder de cada ministério (marcado em Ministérios) distribui os acompanhamentos da sua área, monta escalas e marca reuniões.
 
+## Discipulado (v13)
+Grupos pequenos de discipulado. Cada grupo tem um discipulador (alguém do ministério **Discipulado**), as pessoas que ele acompanha e os encontros, que devem acontecer **todo mês** ou **a cada 45 dias** (escolhido no grupo).
+- **Quem vê:** o discipulador vê e atualiza só os seus grupos (pessoas, observações e encontros). O líder do ministério Discipulado, quem tem `discipulado.ver_todos` e os administradores veem e organizam todos: criam grupos, escolhem discipulador e frequência, encerram e cuidam dos materiais. Apagar um grupo de vez: só administrador.
+- **Encontros:** marca-se a data; depois do dia, o discipulador diz se aconteceu ou não (com anotações, que só ele, o líder e os administradores veem). O cartão do grupo mostra "Em dia", "Prazo em X dias" ou "Atrasado", contado a partir do último encontro que aconteceu.
+- **Calendário:** os encontros do mês de todos os grupos que a pessoa vê, e o prazo de quem ainda não marcou o próximo.
+- **Materiais:** links (Drive, YouTube...) separados em Desenvolvimento pessoal, Teologia e Preparação dos encontros.
+- Uma pessoa só fica em um grupo ativo por vez. Encerrar o grupo guarda o histórico e libera as pessoas.
+- Para começar: em Ministérios → Discipulado, coloque os discipuladores e marque o líder.
+
 ## Documentos
 Os arquivos (PDF, Word, Excel, apresentações) ficam no Google Drive, nas pastas que vocês já usam. O site guarda só os links: cada ministério tem a sua pasta (Ministérios → Editar → "Pasta no Google Drive"), há uma pasta geral e uma lista de documentos importantes com título, assunto e data, para buscar rápido. Abrir ou enviar arquivos é direto com o Google, nada passa pelo servidor do site.
 

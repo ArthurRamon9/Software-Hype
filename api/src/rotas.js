@@ -89,6 +89,18 @@ const PERMISSAO_DA_ROTA = {
   'GET /engajamento':                 'aprovado',
   'PUT /engajamento/:ministerio/:data': 'aprovado',
   'GET /engajamento/relatorio':       'aprovado',
+  // Discipulado: o discipulador vê e atualiza os seus grupos; o líder do ministério, discipulado.ver_todos e administradores, todos (regra na rota)
+  'GET /discipulado':                 'aprovado',
+  'GET /discipulado/pessoas':         'aprovado',
+  'POST /discipulado/grupos':         'aprovado',
+  'PUT /discipulado/grupos/:id':      'aprovado',
+  'DELETE /discipulado/grupos/:id':   'acessos.gerenciar',   // apagar grupo (com os encontros): só administrador; o líder encerra
+  'POST /discipulado/encontros':      'aprovado',
+  'PUT /discipulado/encontros/:id':   'aprovado',
+  'DELETE /discipulado/encontros/:id': 'aprovado',
+  'POST /discipulado/materiais':      'aprovado',
+  'PUT /discipulado/materiais/:id':    'aprovado',
+  'DELETE /discipulado/materiais/:id': 'aprovado',
 };
 
 // ------------------------------------------------------------------ util
@@ -1694,6 +1706,216 @@ rota('DELETE', '/documentos/:id', async ({ params, usuario, ip }) => {
   if (!(ehGestor(usuario) || (atual.ministerio_id && lideraMinisterio(usuario, atual.ministerio_id)))) throw new HttpError(403, 'Só o líder do ministério ou um administrador apaga documentos.');
   await query('DELETE FROM dbo.documentos WHERE id = @id', { id: int(params.id) });   // tira só o link do site: o arquivo continua no Drive
   await seg.registrar('documento_apagado', { usuario, ip, detalhe: atual.titulo });
+  return { ok: true };
+});
+
+// ------------------------------------------------------------------ DISCIPULADO (grupos pequenos)
+// Cada discipulador vê e atualiza só os seus grupos (pessoas e encontros).
+// O líder do ministério Discipulado, quem tem "discipulado.ver_todos" e os administradores veem e organizam todos:
+// criam grupos, escolhem o discipulador e a frequência, encerram e cuidam dos materiais. Apagar grupo: só administrador.
+const AREA_DISC = 'discipulado';
+const organizaDiscipulado = (u) => ehGestor(u) || pode(u, 'discipulado.ver_todos') || lideraArea(u, AREA_DISC);
+const naEquipeDiscipulado = (u) => (u.ministerios || []).some((m) => chaveNome(m.nome) === AREA_DISC);
+const SITUACOES_ENCONTRO = ['previsto', 'aconteceu', 'nao_aconteceu'];
+const CATEGORIAS_MATERIAL = ['pessoal', 'teologia', 'encontro'];
+
+const equipeDiscipulado = () => query(`
+  SELECT p.id AS pessoa_id, p.nome, p.telefone, pm.lider
+    FROM dbo.pessoa_ministerio pm JOIN dbo.ministerios m ON m.id = pm.ministerio_id JOIN dbo.pessoas p ON p.id = pm.pessoa_id
+   WHERE p.cd_status = 1 AND m.nome = N'Discipulado' ORDER BY p.nome`);
+
+// O grupo e se quem pede pode mexer nele (organizador ou o próprio discipulador)
+async function grupoQueMexo(usuario, id) {
+  const g = await umaLinha('SELECT id, discipulador_id, cd_status FROM dbo.discipulados WHERE id = @id', { id: int(id) });
+  if (!g) throw new HttpError(404, 'Grupo de discipulado não encontrado.');
+  if (!organizaDiscipulado(usuario) && g.discipulador_id !== euPessoa(usuario)) throw new HttpError(403, 'Só o discipulador deste grupo (ou o líder do Discipulado) pode mexer nele.');
+  return g;
+}
+const listaDeIds = (v) => [...new Set((Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 100);
+
+rota('GET', '/discipulado', async ({ usuario }) => {
+  const todos = organizaDiscipulado(usuario);
+  const p = { todos: todos ? 1 : 0, eu: euPessoa(usuario), fotos: podeVerFotos(usuario) ? 1 : 0 };
+  const [grupos, membros, encontros, materiais, equipe] = await query(`
+    SELECT d.id, d.nome, d.discipulador_id, p.nome AS discipulador_nome, p.telefone AS discipulador_telefone,
+           d.frequencia_dias, d.observacoes, d.cd_status, CONVERT(CHAR(10), d.dt_criacao, 126) AS desde
+      FROM dbo.discipulados d LEFT JOIN dbo.pessoas p ON p.id = d.discipulador_id
+     WHERE @todos = 1 OR d.discipulador_id = @eu
+     ORDER BY d.cd_status DESC, p.nome, d.id;
+    SELECT m.discipulado_id, p.id, p.nome, p.referencia, p.tipo, p.telefone, p.cd_status,
+           CASE WHEN @fotos = 1 THEN CONVERT(VARCHAR(30), f.dt_atualizacao, 126) END AS foto_v, CONVERT(CHAR(10), m.dt_entrada, 126) AS desde
+      FROM dbo.discipulado_membros m JOIN dbo.discipulados d ON d.id = m.discipulado_id JOIN dbo.pessoas p ON p.id = m.pessoa_id
+      LEFT JOIN dbo.pessoas_foto f ON f.pessoa_id = p.id
+     WHERE @todos = 1 OR d.discipulador_id = @eu
+     ORDER BY p.nome;
+    SELECT e.id, e.discipulado_id, CONVERT(CHAR(10), e.data, 126) AS data, e.hora, e.local, e.tema, e.situacao, e.anotacoes
+      FROM dbo.discipulado_encontros e JOIN dbo.discipulados d ON d.id = e.discipulado_id
+     WHERE (@todos = 1 OR d.discipulador_id = @eu) AND e.data >= DATEADD(MONTH, -24, CAST(GETDATE() AS DATE))
+     ORDER BY e.data, e.hora;
+    SELECT id, titulo, categoria, descricao, url, CONVERT(CHAR(10), dt_criacao, 126) AS data FROM dbo.discipulado_materiais ORDER BY titulo;
+    SELECT p.id AS pessoa_id, p.nome, pm.lider
+      FROM dbo.pessoa_ministerio pm JOIN dbo.ministerios m ON m.id = pm.ministerio_id JOIN dbo.pessoas p ON p.id = pm.pessoa_id
+     WHERE @todos = 1 AND p.cd_status = 1 AND m.nome = N'Discipulado' ORDER BY p.nome;`, p, { todos: true });
+  if (!todos && !naEquipeDiscipulado(usuario) && !grupos.length) throw new HttpError(403, 'Esta área é dos discipuladores. Peça ao líder do Discipulado para incluir você no ministério.');
+  return {
+    organiza: todos, eu: usuario.pessoa_id || null, hoje: hojeBrasil(),
+    grupos: grupos.map((g) => ({ ...g, membros: membros.filter((m) => m.discipulado_id === g.id).map(({ discipulado_id, ...m }) => m) })),
+    encontros, materiais, equipe,
+  };
+});
+
+// Para escolher quem entra num grupo: só nomes (e em que grupo cada um já está)
+rota('GET', '/discipulado/pessoas', async ({ usuario }) => {
+  const todos = organizaDiscipulado(usuario);
+  if (!todos) {
+    const g = await umaLinha('SELECT TOP 1 id FROM dbo.discipulados WHERE discipulador_id = @eu AND cd_status = 1', { eu: euPessoa(usuario) });
+    if (!g) throw new HttpError(403, 'Só quem tem um grupo de discipulado escolhe as pessoas.');
+  }
+  return query(`
+    SELECT p.id, p.nome, p.referencia, p.tipo,
+           (SELECT TOP 1 m.discipulado_id FROM dbo.discipulado_membros m JOIN dbo.discipulados d ON d.id = m.discipulado_id
+             WHERE m.pessoa_id = p.id AND d.cd_status = 1) AS grupo_id
+      FROM dbo.pessoas p WHERE p.cd_status = 1 ORDER BY p.nome`);
+});
+
+// Entra no grupo quem não está em outro grupo ativo (e o discipulador não é discipulado no próprio grupo)
+async function conferirNovosMembros(grupoId, discipuladorId, novos) {
+  if (!novos.length) return;
+  if (discipuladorId && novos.includes(discipuladorId)) throw new HttpError(400, 'O discipulador não entra como discipulado no próprio grupo.');
+  const ja = await umaLinha(`
+    SELECT TOP 1 p.nome AS pessoa, ISNULL(d.nome, N'grupo de ' + ISNULL(LEFT(dp.nome, CHARINDEX(' ', dp.nome + ' ') - 1), N'outro discipulador')) AS grupo
+      FROM dbo.discipulado_membros m JOIN dbo.discipulados d ON d.id = m.discipulado_id JOIN dbo.pessoas p ON p.id = m.pessoa_id
+      LEFT JOIN dbo.pessoas dp ON dp.id = d.discipulador_id
+     WHERE d.cd_status = 1 AND d.id <> @g AND m.pessoa_id IN (SELECT value FROM OPENJSON(@n))`, { g: grupoId || 0, n: JSON.stringify(novos) });
+  if (ja) throw new HttpError(409, `${ja.pessoa} já está no ${ja.grupo}. Tire de lá antes.`);
+}
+async function discipuladorDaEquipe(v) {
+  if (!v) return null;
+  const id = int(v);
+  if (!(await equipeDiscipulado()).some((x) => x.pessoa_id === id)) throw new HttpError(400, 'Escolha um discipulador do ministério Discipulado.');
+  return id;
+}
+const frequencia = (v) => (Number(v) === 45 ? 45 : 30);
+
+rota('POST', '/discipulado/grupos', async ({ body, usuario, ip }) => {
+  if (!organizaDiscipulado(usuario)) throw new HttpError(403, 'Só o líder do Discipulado (ou um administrador) cria grupos.');
+  const disc = await discipuladorDaEquipe(body.discipulador_id);
+  if (!disc) throw new HttpError(400, 'Escolha quem vai discipular.');
+  const membros = listaDeIds(body.membros);
+  await conferirNovosMembros(0, disc, membros);
+  const r = await umaLinha(`
+    SET XACT_ABORT ON; BEGIN TRAN;
+    DECLARE @id INT;
+    INSERT INTO dbo.discipulados (nome, discipulador_id, frequencia_dias, observacoes, criado_por) VALUES (@nome, @disc, @freq, @obs, @uid);
+    SET @id = SCOPE_IDENTITY();
+    INSERT INTO dbo.discipulado_membros (discipulado_id, pessoa_id) SELECT @id, value FROM OPENJSON(@m);
+    COMMIT; SELECT @id AS id;`,
+  { nome: txt(body.nome, 80), disc, freq: frequencia(body.frequencia_dias), obs: txt(body.observacoes, 1000), uid: usuario.id, m: JSON.stringify(membros) });
+  seg.registrar('discipulado_grupo_criado', { usuario, ip, detalhe: `grupo ${r.id} (${membros.length} pessoa(s))` });
+  return { id: r.id };
+});
+
+// O discipulador muda as pessoas e as observações do seu grupo; quem organiza muda tudo.
+// Pessoas: chega a lista nova e a de quando a tela abriu (antes): só entra quem foi posto e só sai quem foi tirado.
+rota('PUT', '/discipulado/grupos/:id', async ({ params, body, usuario, ip }) => {
+  const g = await grupoQueMexo(usuario, params.id);
+  const organiza = organizaDiscipulado(usuario);
+  const disc = organiza && body.discipulador_id !== undefined ? await discipuladorDaEquipe(body.discipulador_id) : g.discipulador_id;
+  if (organiza && !disc) throw new HttpError(400, 'Escolha quem vai discipular.');
+  const novos = listaDeIds(body.membros), antes = listaDeIds(body.antes);
+  const entram = novos.filter((x) => !antes.includes(x)), saem = antes.filter((x) => !novos.includes(x));
+  await conferirNovosMembros(g.id, disc, entram);
+  if (disc !== g.discipulador_id) {
+    const dentro = await umaLinha('SELECT 1 AS sim FROM dbo.discipulado_membros WHERE discipulado_id = @id AND pessoa_id = @disc', { id: g.id, disc });
+    if (dentro && !saem.includes(disc)) throw new HttpError(400, 'O novo discipulador está entre os discipulados deste grupo. Tire ele da lista primeiro.');
+  }
+  await query(`
+    SET XACT_ABORT ON; BEGIN TRAN;
+    UPDATE dbo.discipulados SET observacoes = @obs,
+           nome = CASE WHEN @org = 1 THEN @nome ELSE nome END,
+           discipulador_id = @disc,
+           frequencia_dias = CASE WHEN @org = 1 THEN @freq ELSE frequencia_dias END,
+           cd_status = CASE WHEN @org = 1 AND @ativo IS NOT NULL THEN @ativo ELSE cd_status END
+     WHERE id = @id;
+    DELETE FROM dbo.discipulado_membros WHERE discipulado_id = @id AND pessoa_id IN (SELECT value FROM OPENJSON(@saem));
+    INSERT INTO dbo.discipulado_membros (discipulado_id, pessoa_id)
+    SELECT @id, j.value FROM OPENJSON(@entram) j
+     WHERE EXISTS (SELECT 1 FROM dbo.pessoas p WHERE p.id = j.value)
+       AND NOT EXISTS (SELECT 1 FROM dbo.discipulado_membros x WHERE x.discipulado_id = @id AND x.pessoa_id = j.value);
+    COMMIT;`,
+  { id: g.id, org: organiza ? 1 : 0, obs: txt(body.observacoes, 1000), nome: txt(body.nome, 80), disc, freq: frequencia(body.frequencia_dias),
+    ativo: body.ativo === undefined ? null : (body.ativo ? 1 : 0), saem: JSON.stringify(saem), entram: JSON.stringify(entram) });
+  seg.registrar('discipulado_grupo_alterado', { usuario, ip, detalhe: `grupo ${g.id}: +${entram.length} −${saem.length}${body.ativo === false ? ' (encerrado)' : ''}` });
+  return { ok: true };
+});
+rota('DELETE', '/discipulado/grupos/:id', async ({ params, usuario, ip }) => {
+  const r = await umaLinha('DELETE FROM dbo.discipulados OUTPUT deleted.id WHERE id = @id', { id: int(params.id) });   // leva junto pessoas e encontros
+  if (r) seg.registrar('discipulado_grupo_apagado', { usuario, ip, detalhe: `grupo ${r.id}` });
+  return { ok: true };
+});
+
+function dadosEncontro(b) {
+  const data = dataISO(b.data);
+  if (!data) throw new HttpError(400, 'Escolha a data do encontro.');
+  const situacao = SITUACOES_ENCONTRO.includes(b.situacao) ? b.situacao : 'previsto';
+  if (situacao !== 'previsto' && data > hojeBrasil()) throw new HttpError(400, 'Só dá para marcar se aconteceu depois do dia do encontro.');
+  return { data, situacao, hora: horaValida(b.hora), local: txt(b.local, 150), tema: txt(b.tema, 200), anotacoes: txt(b.anotacoes, 2000) };
+}
+rota('POST', '/discipulado/encontros', async ({ body, usuario }) => {
+  const g = await grupoQueMexo(usuario, body.discipulado_id);
+  if (g.cd_status !== 1) throw new HttpError(400, 'Este grupo está encerrado.');
+  const e = dadosEncontro(body);
+  const r = await umaLinha(`INSERT INTO dbo.discipulado_encontros (discipulado_id, data, hora, local, tema, situacao, anotacoes, criado_por)
+    OUTPUT inserted.id VALUES (@g, @data, @hora, @local, @tema, @situacao, @anotacoes, @uid)`, { ...e, g: g.id, uid: usuario.id });
+  return { id: r.id };
+});
+async function encontroQueMexo(usuario, id) {
+  const e = await umaLinha('SELECT id, discipulado_id FROM dbo.discipulado_encontros WHERE id = @id', { id: int(id) });
+  if (!e) throw new HttpError(404, 'Encontro não encontrado.');
+  await grupoQueMexo(usuario, e.discipulado_id);
+  return e;
+}
+rota('PUT', '/discipulado/encontros/:id', async ({ params, body, usuario }) => {
+  const atual = await encontroQueMexo(usuario, params.id);
+  const e = dadosEncontro(body);
+  await query(`UPDATE dbo.discipulado_encontros SET data = @data, hora = @hora, local = @local, tema = @tema, situacao = @situacao, anotacoes = @anotacoes
+    WHERE id = @id`, { ...e, id: atual.id });
+  return { ok: true };
+});
+rota('DELETE', '/discipulado/encontros/:id', async ({ params, usuario }) => {
+  const atual = await encontroQueMexo(usuario, params.id);
+  await query('DELETE FROM dbo.discipulado_encontros WHERE id = @id', { id: atual.id });
+  return { ok: true };
+});
+
+function dadosMaterial(b) {
+  const titulo = txt(b.titulo, 200);
+  if (!titulo) throw new HttpError(400, 'Dê um título ao material.');
+  if (!CATEGORIAS_MATERIAL.includes(b.categoria)) throw new HttpError(400, 'Escolha para que serve o material.');
+  let url = txt(b.url, 500);
+  if (url) {
+    try { url = new URL(url); } catch { throw new HttpError(400, 'Esse link não parece válido.'); }
+    if (url.protocol !== 'https:') throw new HttpError(400, 'Use um link que comece com https://');
+    url = url.toString();
+  }
+  return { titulo, categoria: b.categoria, descricao: txt(b.descricao, 500), url };
+}
+const precisaOrganizar = (u) => { if (!organizaDiscipulado(u)) throw new HttpError(403, 'Só o líder do Discipulado (ou um administrador) cuida dos materiais.'); };
+rota('POST', '/discipulado/materiais', async ({ body, usuario }) => {
+  precisaOrganizar(usuario);
+  const r = await umaLinha(`INSERT INTO dbo.discipulado_materiais (titulo, categoria, descricao, url, criado_por) OUTPUT inserted.id
+    VALUES (@titulo, @categoria, @descricao, @url, @uid)`, { ...dadosMaterial(body), uid: usuario.id });
+  return { id: r.id };
+});
+rota('PUT', '/discipulado/materiais/:id', async ({ params, body, usuario }) => {
+  precisaOrganizar(usuario);
+  await query('UPDATE dbo.discipulado_materiais SET titulo = @titulo, categoria = @categoria, descricao = @descricao, url = @url WHERE id = @id',
+    { ...dadosMaterial(body), id: int(params.id) });
+  return { ok: true };
+});
+rota('DELETE', '/discipulado/materiais/:id', async ({ params, usuario }) => {
+  precisaOrganizar(usuario);
+  await query('DELETE FROM dbo.discipulado_materiais WHERE id = @id', { id: int(params.id) });
   return { ok: true };
 });
 

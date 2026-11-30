@@ -1567,3 +1567,96 @@ html { -webkit-tap-highlight-color: transparent; }
 @keyframes janela-sobe { from { transform: translateY(40px); opacity: .6; } }
 .janela { animation: janela-entra .18s cubic-bezier(.2, .8, .3, 1); }
 @media (max-width: 760px) { .janela { animation-name: janela-sobe; animation-duration: .22s; } }
+
+/* ---------- Discipulado ---------- */
+.disc-grupos { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.disc-card { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--ok); border-radius: var(--r); box-shadow: var(--sombra); transition: border-color .12s, transform .12s; }
+.disc-card:hover { border-top-color: var(--line-2); border-right-color: var(--line-2); border-bottom-color: var(--line-2); transform: translateY(-1px); }
+.disc-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.disc-card.perto { border-left-color: var(--warn); }
+.disc-card.atrasado { border-left-color: var(--bad); }
+.disc-card.encerrado { border-left-color: var(--line-2); opacity: .75; }
+.disc-card-topo { display: flex; gap: 10px; align-items: flex-start; }
+.disc-card-topo .cresce { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.disc-card h3 { font-size: 16px; }
+.disc-rostos { display: flex; align-items: center; }
+.disc-rostos .foto { width: 30px; height: 30px; font-size: 11px; box-shadow: 0 0 0 2px var(--surface); }
+.disc-rostos .foto + .foto { margin-left: -7px; }
+.disc-rostos .disc-mais { background: var(--sunken); color: var(--ink-2); }
+.disc-rostos > span:last-child { margin-left: 10px; }
+.disc-datas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.disc-datas div { background: var(--sunken); border-radius: var(--r-sm); padding: 7px 10px; }
+.disc-datas dt { font-size: 11.5px; color: var(--muted); }
+.disc-datas dd { margin: 0; font-family: var(--destaque); font-style: italic; font-size: 20px; letter-spacing: .01em; }
+.disc-meses { display: flex; justify-content: space-between; gap: 4px; }
+.disc-mes { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); text-transform: lowercase; }
+.disc-mes i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--line-2); }
+.disc-mes.sim i { background: var(--ok); border-color: var(--ok); }
+.disc-mes.nao i { border-color: var(--bad); background: linear-gradient(45deg, transparent 44%, var(--bad) 44% 56%, transparent 56%); }
+.disc-mes.marcado i { border-color: var(--accent); border-style: dashed; }
+.disc-pendente { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--warn); font-weight: 600; }
+.disc-pendente svg.i { width: 15px; height: 15px; }
+.disc-encerrados summary { cursor: pointer; color: var(--muted); font-weight: 600; margin-bottom: 12px; }
+
+.disc-janela { display: grid; gap: 14px; }
+.disc-resumo { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.disc-obs { background: var(--sunken); border-radius: var(--r-sm); padding: 10px 12px; font-size: 13.5px; white-space: pre-line; }
+.disc-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.disc-colunas { display: grid; grid-template-columns: 1fr 1.3fr; gap: 20px; }
+.disc-colunas h3 { margin-bottom: 8px; }
+.disc-pessoas, .disc-encontros, .disc-materiais, .disc-escolhidos { list-style: none; margin: 0; padding: 0; display: grid; }
+.disc-pessoas li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.disc-pessoas li:last-child, .disc-encontros li:last-child, .disc-materiais li:last-child { border-bottom: 0; }
+.disc-pessoas .cresce, .disc-encontros .cresce, .disc-materiais .cresce { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.disc-pessoas small, .disc-encontros small, .disc-materiais small { color: var(--muted); font-size: 12.5px; }
+.disc-encontros li, .disc-materiais li { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-bottom: 1px solid var(--line); border-radius: var(--r-sm); }
+.disc-encontros li.clicavel, .disc-materiais li.clicavel { cursor: pointer; }
+.disc-encontros li.clicavel:hover, .disc-materiais li.clicavel:hover { background: var(--sunken); }
+.disc-nota { white-space: pre-line; overflow-wrap: anywhere; }
+.disc-marcar { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.disc-escolhidos { gap: 6px; }
+.disc-escolhidos li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.disc-escolhidos li.muted { border-style: dashed; padding: 8px 12px; }
+.disc-escolhidos .btn-icone { width: 30px; height: 30px; border: 0; }
+.auto-lista button[disabled] { cursor: default; color: var(--muted); }
+.auto-lista button small { color: var(--muted); }
+
+/* Calendário do mês */
+.dcal-nav { display: flex; align-items: center; gap: 8px; }
+.dcal-nav b { min-width: 150px; text-align: center; font-family: var(--titulo); }
+.dcal-resumo { margin-left: auto; }
+.dcal { padding: 0 12px 12px; }
+.dcal-sem, .dcal-grade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.dcal-sem span { padding: 10px 6px 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.dcal-grade { border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.dcal-dia { min-height: 92px; padding: 5px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.dcal-dia.fora { background: var(--sunken); }
+.dcal-n { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.dcal-dia.hoje .dcal-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; }
+.dcal-ev { all: unset; box-sizing: border-box; cursor: pointer; font-size: 11.5px; font-weight: 600; padding: 2px 6px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--accent-soft); color: var(--accent-ink); }
+.dcal-ev.aconteceu { background: var(--ok-soft); color: var(--ok); }
+.dcal-ev.nao_aconteceu { background: var(--bad-soft); color: var(--bad); text-decoration: line-through; }
+.dcal-ev.pendente { background: var(--warn-soft); color: var(--warn); }
+.dcal-ev.prazo { background: none; border: 1px dashed var(--warn); color: var(--warn); font-weight: 550; }
+.dcal-ev:focus-visible { outline: 2px solid var(--accent); }
+.dcal-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 16px 14px; }
+.dcal-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.dcal-legenda i { width: 12px; height: 12px; border-radius: 3px; background: var(--accent-soft); }
+.dcal-legenda i.aconteceu { background: var(--ok-soft); box-shadow: inset 0 0 0 1px var(--ok); }
+.dcal-legenda i.nao_aconteceu { background: var(--bad-soft); box-shadow: inset 0 0 0 1px var(--bad); }
+.dcal-legenda i.previsto { box-shadow: inset 0 0 0 1px var(--accent); }
+.dcal-legenda i.prazo { background: none; border: 1px dashed var(--warn); }
+
+@media (max-width: 720px) {
+  .disc-colunas { grid-template-columns: 1fr; }
+  .dcal { padding: 0 6px 8px; }
+  .dcal-dia { min-height: 54px; padding: 3px; align-items: center; }
+  /* No celular o dia mostra só bolinhas; a lista "No mês" logo abaixo traz os detalhes */
+  .dcal-ev { width: 8px; height: 8px; padding: 0; border-radius: 50%; font-size: 0; background: var(--accent); }
+  .dcal-ev.aconteceu { background: var(--ok); }
+  .dcal-ev.nao_aconteceu { background: var(--bad); }
+  .dcal-ev.pendente { background: var(--warn); }
+  .dcal-ev.prazo { background: none; border: 1.5px dashed var(--warn); }
+  .dcal-resumo { margin-left: 0; width: 100%; }
+  .disc-encontros li { flex-wrap: wrap; }
+}
