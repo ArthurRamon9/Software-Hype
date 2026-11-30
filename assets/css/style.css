@@ -1546,3 +1546,16 @@ a.pasta:hover .pasta-seta { color: var(--c, var(--accent)); transform: translate
   .tabela-espera td.acoes-linha .btn.primary { flex: 1; max-width: 200px; }
 }
 a.sem-link { color: inherit; cursor: default; text-decoration: none; }
+
+/* ---------- Revisão de design (v13) ---------- */
+/* Ações do cabeçalho: no computador os botões, no celular o "⋯" */
+.acoes-pc { display: contents; }
+.acoes-cel { display: none; }
+@media (max-width: 720px) {
+  .acoes-pc { display: none; }
+  .acoes-cel { display: inline-flex; }
+  .cabecalho .acoes:has(.acoes-cel) { flex-wrap: nowrap; }
+  .cabecalho .acoes:has(.acoes-cel) > .btn.primary { flex: 1 1 auto; }
+  #mostrar-filtros { display: inline-flex; }
+  .tabela td .tag.situ { white-space: nowrap; }
+}

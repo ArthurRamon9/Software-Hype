@@ -5,7 +5,7 @@ import { ajustarFoto, verFoto } from '../foto-ajuste.js';
 import { reduzir } from '../fotos.js';
 import {
   esc, $, $$, aviso, avisoErro, ocupado, confirmar, foto, tagTipo, TIPOS, SITUACOES, corSituacao, idade, fmtData,
-  icon, hojeISO, pct, semAcento, linkWhats, janela, estaNoHype, ultimaVez, textoUltimaVez, minuscula, fmtTel, formatarAoSair,
+  icon, hojeISO, pct, semAcento, linkWhats, janela, estaNoHype, ultimaVez, textoUltimaVez, minuscula, fmtTel, formatarAoSair, menuAcoes,
 } from '../ui.js';
 import { navegar, atualizarContadores } from '../app.js';
 import { abrirAcompanhamento } from './pastoral.js';
@@ -43,12 +43,15 @@ export async function lista(conteudo) {
   conteudo.innerHTML = `
     <div class="cabecalho"><div><h1>Pessoas</h1><p class="sub">${pessoas.filter((p) => p.cd_status && estaNoHype(p)).length} no Hype agora (vieram nos últimos 3 meses) · ${pessoas.length} no cadastro</p></div>
       <div class="acoes">
-        ${pode('relatorios.exportar') ? '<button class="btn" id="exportar">Baixar planilha</button><button class="btn" id="importar">Importar planilha</button>' : ''}
+        ${pode('relatorios.exportar') ? `<span class="acoes-pc"><button class="btn" id="exportar">Baixar planilha</button><button class="btn" id="importar">Importar planilha</button></span>
+          <button class="btn icone acoes-cel" id="mais-pessoas" title="Mais opções" aria-label="Mais opções">${icon('mais')}</button>` : ''}
         ${pode('pessoas.editar') ? '<a class="btn primary" href="#/pessoas/nova">Cadastrar pessoa</a>' : ''}
       </div></div>
     <div class="painel">
       <div class="filtros">
         <input class="input busca" id="busca" type="search" placeholder="Buscar por nome, referência ou telefone" value="${esc(filtro.busca)}">
+        <button class="btn so-mobile" id="mostrar-filtros" type="button" aria-expanded="false">Filtros</button>
+        <div class="filtros-extra" id="filtros-extra">
         <select class="input" id="tipo" aria-label="Situação"></select>
         <select class="input" id="min"><option value="">Todos os ministérios</option>${ministerios.map((m) => `<option value="${m.id}" ${String(filtro.ministerio) === String(m.id) ? 'selected' : ''}>${esc(m.nome)}</option>`).join('')}</select>
         <select class="input" id="status">
@@ -58,6 +61,7 @@ export async function lista(conteudo) {
           <option value="inativos" ${filtro.status === 'inativos' ? 'selected' : ''}>Arquivados</option>
         </select>
         <select class="input" id="extra" aria-label="Mais filtros"><option value="">Mais filtros</option>${Object.entries(EXTRAS).map(([k, v]) => `<option value="${k}" ${filtro.extra === k ? 'selected' : ''}>${v.rotulo}</option>`).join('')}</select>
+        </div>
         <button class="link-btn small hidden" id="limpar-pessoas">Limpar filtros</button>
       </div>
       <div class="tabela-wrap"><table class="tabela">
@@ -94,6 +98,9 @@ export async function lista(conteudo) {
     opcoesSituacao();
     conteudo.querySelectorAll('[data-seta]').forEach((el) => { el.textContent = el.dataset.seta === ordemPessoas.col ? (ordemPessoas.dir > 0 ? ' ↑' : ' ↓') : ''; });
     $('#limpar-pessoas').classList.toggle('hidden', !(filtro.busca || filtro.tipo || filtro.ministerio || filtro.extra || filtro.status !== 'todos'));
+    // No celular os filtros ficam recolhidos num botão, que mostra quantos estão ligados
+    const nf = [filtro.tipo, filtro.ministerio, filtro.extra, filtro.status !== 'todos'].filter(Boolean).length;
+    $('#mostrar-filtros').textContent = `Filtros${nf ? ` (${nf})` : ''}`;
     const l = filtradas();
     $('#total').textContent = `${l.length} ${l.length === 1 ? 'pessoa' : 'pessoas'}`;
     // Arquivar quem parou de vir (sai das listas e da chamada; volta sozinho se for marcado presente)
@@ -114,6 +121,7 @@ export async function lista(conteudo) {
   };
   desenhar();
 
+  $('#mostrar-filtros').addEventListener('click', (e) => e.currentTarget.setAttribute('aria-expanded', $('#filtros-extra').classList.toggle('aberto')));
   $('#tipo').addEventListener('change', (e) => { filtro.tipo = e.target.value; desenhar(); });
   $('#extra').addEventListener('change', (e) => { filtro.extra = e.target.value; desenhar(); });
   $('#limpar-pessoas').addEventListener('click', () => { Object.assign(filtro, { busca: '', tipo: '', status: 'todos', ministerio: '', extra: '' }); lista(conteudo); });
@@ -135,6 +143,11 @@ export async function lista(conteudo) {
     });
   });
   $('#importar')?.addEventListener('click', () => abrirImportacao(() => lista(conteudo)));
+  // No celular as planilhas ficam no "⋯" (quem abre no celular quase sempre só quer achar alguém)
+  if ($('#mais-pessoas')) menuAcoes($('#mais-pessoas'), [
+    { rot: 'Baixar planilha', ic: 'planilha', acao: () => $('#exportar').click() },
+    { rot: 'Importar planilha', ic: 'planilha', acao: () => $('#importar').click() },
+  ]);
   $('#exportar')?.addEventListener('click', () => baixarXLSX(`pessoas-hype-${hojeISO()}`, [{
     nome: 'Pessoas',
     linhas: [['Nome', 'Referência', 'Situação', 'WhatsApp', 'Instagram', 'E-mail', 'Nascimento', 'Idade', 'Bairro / endereço', 'Ministérios',
