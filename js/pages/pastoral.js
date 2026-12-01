@@ -45,10 +45,12 @@ const bloco = (c) => [
   c.pessoa_instagram ? `Instagram: ${instagram(c.pessoa_instagram)}` : null,
   `Não vem há: ${naoVemHa(c.ultima_presenca)}`,
 ].filter(Boolean).join('\n');
-function mensagemResponsavel(casos) {
+// Link do site para o responsável registrar o retorno (um caso: abre direto nele)
+const linkRetorno = (area, casos) => `${location.origin}${location.pathname}#/${area}${casos.length === 1 ? `?caso=${casos[0].id}` : ''}`;
+function mensagemResponsavel(casos, area) {
   const primeiro = casos[0].responsavel_nome.split(' ')[0];
   const intro = casos.length === 1 ? 'temos uma pessoa precisando da sua atenção:' : `temos ${casos.length} pessoas precisando da sua atenção:`;
-  return `Olá, ${primeiro}! ${intro.charAt(0).toUpperCase() + intro.slice(1)}\n\n${casos.map(bloco).join('\n\n')}\n\nConto contigo para isso!`;
+  return `Olá, ${primeiro}! ${intro.charAt(0).toUpperCase() + intro.slice(1)}\n\n${casos.map(bloco).join('\n\n')}\n\nConto contigo para isso!\nDepois dá um retorno lá no site: ${linkRetorno(area, casos)}`;
 }
 // Por que não dá para enviar (ou null se dá)
 function motivoNaoEnviar(casos) {
@@ -64,7 +66,7 @@ function motivoNaoEnviar(casos) {
 function enviarAoResponsavel(area, casos, depois) {
   const motivo = motivoNaoEnviar(casos);
   if (motivo) return aviso(motivo, 'erro');
-  const link = linkWhats(casos[0].responsavel_telefone, mensagemResponsavel(casos));
+  const link = linkWhats(casos[0].responsavel_telefone, mensagemResponsavel(casos, area));
   if (!link) return aviso(`O telefone de ${casos[0].responsavel_nome.split(' ')[0]} no cadastro parece inválido.`, 'erro');
   window.open(link, '_blank', 'noopener');
   api('POST', `/${area}/casos/enviados`, { ids: casos.map((c) => c.id) })
