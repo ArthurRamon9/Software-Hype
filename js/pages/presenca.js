@@ -84,7 +84,7 @@ async function desenhar(conteudo, manter = {}) {
   // Quem fica de fora não some: vai para a parte "Fora da lista" no fim, com o motivo.
   const esperado = (p) => p.tipo !== 'ex_visitante' && p.cd_status === 1 && estaNoHype(p);
   const motivo = (p) => {
-    if (p.cd_status !== 1) return 'Arquivada (sai do arquivo se vier)';
+    if (p.cd_status !== 1) return 'Arquivada: volta para a lista ao ser marcada presente';
     if (p.tipo === 'ex_visitante') return 'Fora da chamada pela situação';
     if (p.ultima_presenca) return `Afastado: não vem desde ${fmtData(p.ultima_presenca)}`;
     return `Cadastrado em ${fmtData(p.data_cadastro)} e nunca marcado presente`;

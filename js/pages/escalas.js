@@ -101,8 +101,9 @@ export async function render(conteudo) {
   const celula = (data, b) => {
     const l = naCelula(data, b.f);
     const passou = data < isoLocal(new Date());
-    const faltam = pode && b.vagas ? Math.max(0, b.vagas - l.length) : 0;
-    const vazias = Array.from({ length: faltam }, () => `<li class="vaga">${passou ? '—' : 'Vaga'}</li>`).join('');
+    // quem monta vê as vagas: o número da função, ou uma vaga quando a função não tem número e está vazia
+    const faltam = !pode || passou ? 0 : b.vagas ? Math.max(0, b.vagas - l.length) : (l.length ? 0 : 1);
+    const vazias = Array.from({ length: faltam }, () => '<li class="vaga">Vaga</li>').join('');
     return `<div class="cel-esc ${pode ? 'editavel' : ''}" ${pode ? `data-data="${data}" role="button" tabindex="-1" title="Montar a sexta ${diaMes(data)}"` : ''}>
       ${l.length || vazias ? `<ul>${l.map((i) => nome(i, data)).join('')}${vazias}</ul>` : `<span class="vazio-f">${passou ? '—' : 'A definir'}</span>`}
 </div>`;
@@ -122,6 +123,15 @@ export async function render(conteudo) {
   const temEngajamento = dados.itens.some((i) => i.ministerio_id === m.id && i.engajamento);
   const temAlguem = sextas.some((s) => naCelula(s, null).length);
 
+  // Opções do quadro: com 3 ou mais vão no menu "⋯"; com 1 ou 2, ficam como botões mesmo (um "⋯" para uma opção só fica estranho)
+  const ultimaPassada = passadas.at(-1);
+  const opcoes = [
+    pode && { rot: 'Funções', ic: 'lapis', acao: () => abrirFuncoes() },
+    pode && temAlguem && { rot: 'Copiar ou limpar sextas', ic: 'copiar', acao: () => copiarOuLimpar(ctx) },
+    pode && ultimaPassada && { rot: 'Engajamento da sexta', ic: 'engajamento', href: `#/engajamento?min=${m.id}&data=${ultimaPassada}` },
+    (pode || podeBaixar) && temAlguem && { rot: 'Baixar planilha', ic: 'planilha', acao: () => baixarPlanilha() },
+  ].filter(Boolean);
+  const noMenu = opcoes.length >= 3;
   $('#quadro').innerHTML = `
     ${conflitosMes.length ? `<div class="aviso-conf">${icon('alerta')}<div>${conflitosMes.map((c) => `<b>${esc(c.nome)}</b> também está na ${esc(c.outros.join(' e '))} ${listaDatas(c.datas)}`).join('. ')}.${pode ? ' Pode manter, mas combine com o outro líder.' : ''}</div></div>` : ''}
     <section class="painel quadro-escala" style="--c:${esc(m.cor)}">
@@ -129,13 +139,14 @@ export async function render(conteudo) {
         <div><h2><i></i>${esc(m.nome)}</h2><span class="muted small">${pode ? 'Você monta esta escala: toque em Montar (ou na sexta) para escolher quem serve.' : 'Só o líder do ministério altera esta escala.'}</span></div>
         <div class="acoes">
           ${temAlguem ? `<button class="btn sm primary" id="texto">${icon('whats')} Enviar para o grupo</button>` : ''}
-          ${pode || (podeBaixar && temAlguem) ? `<button class="btn sm icone" id="mais-esc" title="Mais opções" aria-label="Mais opções">${icon('mais')}</button>` : ''}
+          ${noMenu ? `<button class="btn sm icone" id="mais-esc" title="Mais opções" aria-label="Mais opções">${icon('mais')}</button>`
+            : opcoes.map((o, i) => (o.href ? `<a class="btn sm" href="${esc(o.href)}">${icon(o.ic)} ${esc(o.rot)}</a>` : `<button class="btn sm" data-opcao="${i}">${icon(o.ic)} ${esc(o.rot)}</button>`)).join('')}
         </div>
       </div>
       <div class="tabela-wrap so-computador"><table class="tab-escala">
-        <thead><tr>${sextas.map((s) => `<th class="${s === prox ? 'prox' : ''}">${cabecaSexta(s)}</th>`).join('')}</tr></thead>
+        <thead><tr>${sextas.map((s) => `<th class="${s === prox ? 'prox' : ''}" ${pode ? `data-col="${s}"` : ''}>${cabecaSexta(s)}</th>`).join('')}</tr></thead>
         <tbody>${blocos.map((b) => `${b.rot ? `<tr class="banda"><th colspan="${sextas.length}">${esc(b.rot)}${b.vagas ? ` <span>${b.vagas} por sexta</span>` : ''}</th></tr>` : ''}
-          <tr>${sextas.map((s) => `<td class="${s === prox ? 'prox' : ''}">${celula(s, b)}</td>`).join('')}</tr>`).join('')}</tbody>
+          <tr>${sextas.map((s) => `<td class="${s === prox ? 'prox' : ''}" ${pode ? `data-col="${s}"` : ''}>${celula(s, b)}</td>`).join('')}</tr>`).join('')}</tbody>
       </table></div>
       <div class="esc-cel so-mobile">${sextas.map((s) => `<div class="esc-dia ${s === prox ? 'prox' : ''}"><h3>${cabecaSexta(s)}</h3>
         ${blocos.map((b) => `<div class="esc-bloco">${b.rot ? `<span class="fn">${esc(b.rot)}${b.vagas ? ` · ${b.vagas}` : ''}</span>` : ''}${celula(s, b)}</div>`).join('')}</div>`).join('')}</div>
@@ -154,17 +165,20 @@ export async function render(conteudo) {
   }]);
   // Enviar para o grupo: imagem da escala (no estilo do Hype) e o texto organizado para o WhatsApp
   $('#texto')?.addEventListener('click', () => enviarParaGrupo({ m, sextas, blocos, naCelula, prox }));
-  const ultimaPassada = passadas.at(-1);
-  if ($('#mais-esc')) menuAcoes($('#mais-esc'), [
-    pode && { rot: 'Funções', ic: 'lapis', acao: () => abrirFuncoes() },
-    pode && temAlguem && { rot: 'Copiar ou limpar sextas', ic: 'copiar', acao: () => copiarOuLimpar(ctx) },
-    pode && ultimaPassada && { rot: 'Engajamento da sexta', ic: 'engajamento', href: `#/engajamento?min=${m.id}&data=${ultimaPassada}` },
-    (pode || podeBaixar) && temAlguem && { rot: 'Baixar planilha', ic: 'planilha', acao: baixarPlanilha },
-  ]);
+  if ($('#mais-esc')) menuAcoes($('#mais-esc'), opcoes);
+  $('#quadro').querySelectorAll('[data-opcao]').forEach((b) => b.addEventListener('click', () => opcoes[Number(b.dataset.opcao)].acao()));
   if (!pode) return;
 
   // Tocar numa sexta (ou no botão Montar) abre a sexta inteira para montar
   $('#quadro').querySelectorAll('.cel-esc.editavel').forEach((cel) => cel.addEventListener('click', () => montarSexta(ctx, cel.dataset.data)));
+  // No computador a sexta inteira (a coluna) acende ao passar o mouse: é ela toda que abre
+  const tab = $('#quadro').querySelector('.tab-escala');
+  if (tab) {
+    const acender = (col) => tab.querySelectorAll('[data-col]').forEach((c) => c.classList.toggle('col-hover', c.dataset.col === col));
+    tab.addEventListener('mouseover', (e) => { const c = e.target.closest('[data-col]'); acender(c ? c.dataset.col : null); });
+    tab.addEventListener('mouseleave', () => acender(null));
+    tab.querySelectorAll('thead th[data-col]').forEach((th) => th.addEventListener('click', (e) => { if (!e.target.closest('[data-montar]')) montarSexta(ctx, th.dataset.col); }));
+  }
   $('#quadro').querySelectorAll('[data-montar]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); montarSexta(ctx, b.dataset.montar); }));
 
   // Funções do ministério: o líder cria quantas quiser, com a quantidade de pessoas de cada uma,
@@ -393,7 +407,7 @@ function enviarParaGrupo(ctx) {
         return [abertura, ...montarEscala(ctx, datas).flatMap((sx) => {
           const blocos = sx.blocos.filter((b) => b.pessoas.length);
           if (!blocos.length) return [];
-          return ['', `*Sexta ${sx.data}*`, ...blocos.flatMap((b) => (b.rot ? [`_${b.rot}_`, ...b.pessoas.map((i) => `• ${quem(i)}`)] : b.pessoas.map((i) => `• ${quem(i)}`)))];
+          return ['', `*Sexta ${sx.data}*`, ...blocos.flatMap((b, k) => [...(k ? [''] : []), ...(b.rot ? [`_${b.rot}_`] : []), ...b.pessoas.map((i) => `• ${quem(i)}`)])];
         })].join('\n');
       };
       const pintarTexto = () => { campoMsg.value = montarTexto(); };

@@ -138,7 +138,7 @@ export async function lista(conteudo) {
   $('#status').addEventListener('change', (e) => { filtro.status = e.target.value; desenhar(); });
   $('#arquivar-lista')?.addEventListener('click', async (e) => {
     const l = filtradas(), arquivar = filtro.status !== 'inativos';
-    const msg = arquivar ? `Arquivar ${l.length === 1 ? '1 pessoa' : `${l.length} pessoas`}? Saem das listas e da chamada, mas o histórico fica. Se alguém voltar, é só procurar o nome na chamada: ao marcar presente, sai do arquivo sozinho.`
+    const msg = arquivar ? `Arquivar ${l.length === 1 ? '1 pessoa' : `${l.length} pessoas`}? Saem das listas e da chamada, mas o histórico fica. Se alguém voltar, é só procurar o nome na chamada: ao ser marcado presente, volta para as listas sozinho.`
       : `Tirar ${l.length === 1 ? '1 pessoa' : `${l.length} pessoas`} do arquivo? Voltam para as listas e para a chamada.`;
     if (!(await confirmar(msg, { botao: arquivar ? 'Arquivar' : 'Tirar do arquivo' }))) return;
     await ocupado(e.target, async () => {
@@ -217,7 +217,7 @@ export async function formulario(conteudo, { id } = {}) {
         <div class="field"><label for="integrou">Quem integrou</label><input class="input" id="integrou" value="${v('integrado_por')}"></div>
         <div class="field"><label for="cad">Data do cadastro</label><input class="input" type="date" id="cad" value="${v('data_cadastro')}"></div>
         <div class="field full"><label for="conheceu">Como conheceu a igreja?</label><textarea class="input" id="conheceu" style="min-height:60px">${v('como_conheceu')}</textarea></div>
-        ${editando ? `<div class="field full"><label class="check"><input type="checkbox" id="arquivado" ${p.cd_status ? '' : 'checked'}>Arquivada <span class="hint">(parou de vir: sai das listas e da chamada sem apagar o histórico; se for marcada presente, sai do arquivo sozinha)</span></label></div>` : ''}
+        ${editando ? `<div class="field full"><label class="check"><input type="checkbox" id="arquivado" ${p.cd_status ? '' : 'checked'}>Arquivada <span class="hint">(parou de vir: sai das listas e da chamada sem apagar o histórico; se for marcada presente, volta para as listas sozinha)</span></label></div>` : ''}
 
         <div class="form-section">Observações</div>
         <div class="field full"><textarea class="input" id="obs" style="min-height:120px" placeholder="Como foi a conversa, pedidos de oração, informações importantes...">${v('observacoes')}</textarea></div>

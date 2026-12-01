@@ -179,12 +179,13 @@ function abrirGrupo(id, recarregar) {
   const item = (e) => {
     const pendente = e.situacao === 'previsto' && e.data < dados.hoje;
     const cls = pendente ? 'pendente' : e.situacao === 'previsto' ? (e.data >= dados.hoje ? 'futuro' : '') : e.situacao;
-    return `<li class="disc-tl-item ${cls} ${mexe ? 'clicavel' : ''}" data-enc="${e.id}"><i class="disc-tl-ponto"></i>
+    return `<li class="disc-tl-item ${cls} ${e.anotacoes ? 'clicavel tem-nota' : ''}" data-enc="${e.id}" ${e.anotacoes ? 'title="Toque para ver as anotações"' : ''}><i class="disc-tl-ponto"></i>
       <div class="cresce"><span class="disc-tl-data"><b>${fmtData(e.data)}</b> ${diaSemana(e.data)}${e.hora ? `, ${e.hora.replace(':', 'h')}` : ''}</span>
-        ${e.tema ? `<span>${esc(e.tema)}</span>` : ''}${e.local ? `<small>${icon('local')}${esc(e.local)}</small>` : ''}${e.anotacoes ? `<small class="disc-nota">${esc(e.anotacoes)}</small>` : ''}</div>
-      ${pendente && mexe
+        ${e.tema ? `<span>${esc(e.tema)}</span>` : ''}${e.local ? `<small>${icon('local')}${esc(e.local)}</small>` : ''}${e.anotacoes ? `<small class="disc-nota">${esc(e.anotacoes)}</small><span class="disc-nota-ver">Ver anotações</span>` : ''}</div>
+      <span class="disc-tl-lado">${pendente && mexe
         ? `<span class="disc-marcar"><span class="small muted">Aconteceu?</span><button type="button" class="btn sm" data-marcar="aconteceu">Sim</button><button type="button" class="btn sm" data-marcar="nao_aconteceu">Não</button></span>`
-        : `<span class="tag ${pendente ? 'warn' : SITUACAO[e.situacao].tag}">${pendente ? 'Falta marcar' : SITUACAO[e.situacao].nome}</span>`}</li>`;
+        : `<span class="tag ${pendente ? 'warn' : SITUACAO[e.situacao].tag}">${pendente ? 'Falta marcar' : SITUACAO[e.situacao].nome}</span>`}
+      ${mexe ? `<button type="button" class="btn-icone" data-editar title="Editar encontro" aria-label="Editar encontro">${icon('lapis')}</button>` : ''}</span></li>`;
   };
   janela({
     titulo: nomeGrupo(g),
@@ -216,7 +217,8 @@ function abrirGrupo(id, recarregar) {
           </ol>
           ${!encs.length && !ativo ? '<p class="muted small">Nenhum encontro registrado.</p>' : ''}</section>
         <section><h3>Pessoas <span class="muted">(${g.membros.length})</span></h3>
-          ${g.membros.length ? `<ul class="disc-pessoas">${g.membros.map((p) => `<li>${foto(p.nome, urlFoto(p.id, p.foto_v))}<span class="cresce"><b>${esc(p.nome)}</b>${p.cd_status !== 1 ? ' <span class="tag">Arquivada</span>' : ''}<small>${p.referencia ? `${esc(p.referencia)} · ` : ''}Desde ${diaMes(p.desde)}</small></span></li>`).join('')}</ul>`
+          ${g.membros.length ? `<ul class="disc-pessoas">${g.membros.map((p) => { const dentro = `${foto(p.nome, urlFoto(p.id, p.foto_v))}<span class="cresce"><b>${esc(p.nome)}</b>${p.cd_status !== 1 ? ' <span class="tag">Arquivada</span>' : ''}<small>${p.referencia ? `${esc(p.referencia)} · ` : ''}Desde ${diaMes(p.desde)}</small></span>`;
+            return `<li>${pode('pessoas.ver') ? `<a class="disc-pessoa-link" href="#/pessoas/${p.id}" title="Abrir a ficha">${dentro}</a>` : dentro}</li>`; }).join('')}</ul>`
             : `<p class="muted small">Ninguém no grupo ainda.${mexe && ativo ? ' Use "Editar grupo" para incluir.' : ''}</p>`}</section>
       </div></div>`,
     aoAbrir: (j, fechar) => {
@@ -232,10 +234,13 @@ function abrirGrupo(id, recarregar) {
         try { await api('DELETE', `/discipulado/grupos/${g.id}`); aviso('Grupo apagado.'); fechar(); recarregar().catch(avisoErro); } catch (err) { avisoErro(err); }
       });
       j.querySelector('.disc-tl').addEventListener('click', async (ev) => {
-        const li = ev.target.closest('[data-enc]'); if (!li || !mexe) return;
+        const li = ev.target.closest('[data-enc]'); if (!li) return;
         const e = a.encs.find((x) => x.id === Number(li.dataset.enc));
         const marcar = ev.target.closest('[data-marcar]');
-        if (!marcar) return editarEncontro(g, e, depois);
+        if (ev.target.closest('[data-editar]')) return mexe && editarEncontro(g, e, depois);
+        // tocar no encontro abre/fecha as anotações (na lista fica só o começo)
+        if (!marcar) { if (e.anotacoes) li.classList.toggle('aberto'); return; }
+        if (!mexe) return;
         await ocupado(marcar, async () => {
           try { await api('PUT', `/discipulado/encontros/${e.id}`, { ...e, situacao: marcar.dataset.marcar }); aviso('Encontro atualizado.'); depois(); } catch (err) { avisoErro(err); }
         });
@@ -344,7 +349,7 @@ function editarEncontro(g, e, depois) {
       <div class="field"><span class="label">Aconteceu?</span>
         <div class="abas" id="fe-sit">${Object.entries(SITUACAO).map(([k, v]) => `<button type="button" data-s="${k}" class="${situacao === k ? 'ativo' : ''}">${k === 'previsto' ? 'Ainda não foi' : v.nome}</button>`).join('')}</div>
         <span class="hint" id="fe-dica"></span></div>
-      <div class="field"><label for="fe-notas" id="fe-notas-rot">Anotações</label><textarea class="input" id="fe-notas" maxlength="2000">${esc(e?.anotacoes || '')}</textarea>
+      <div class="field"><label for="fe-notas" id="fe-notas-rot">Anotações</label><textarea class="input" id="fe-notas" rows="7" maxlength="2000" style="min-height:150px">${esc(e?.anotacoes || '')}</textarea>
         <span class="hint">Só o discipulador do grupo, o líder do Discipulado e os administradores veem.</span></div>
       <div class="janela-acoes rodape-acoes">
         ${!novo ? `<button type="button" class="link-btn danger com-icone" id="fe-apagar">${icon('lixeira')}Apagar</button>` : '<span></span>'}
@@ -407,7 +412,7 @@ function pintarCalendario(corpo, recarregar) {
   corpo.innerHTML = `<section class="painel">
     <div class="filtros">
       <div class="dcal-nav"><button type="button" class="btn icone" id="dcal-ant" aria-label="Mês anterior">‹</button><b>${MESES[mes - 1]} de ${ano}</b><button type="button" class="btn icone" id="dcal-prox" aria-label="Próximo mês">›</button></div>
-      ${mesCal !== dados.hoje.slice(0, 7) ? '<button type="button" class="link-btn small" id="dcal-hoje">Voltar para hoje</button>' : ''}
+      ${mesCal !== dados.hoje.slice(0, 7) ? '<button type="button" class="btn sm" id="dcal-hoje">Hoje</button>' : ''}
       ${grupos.length > 1 ? `<select class="input" id="dcal-grupo" aria-label="Grupo"><option value="">Todos os grupos</option>${grupos.map((g) => `<option value="${g.id}" ${String(g.id) === filtroGrupo ? 'selected' : ''}>${esc(nomeGrupo(g))}</option>`).join('')}</select>` : ''}
       <span class="muted small dcal-resumo">${feitos} encontro${feitos === 1 ? '' : 's'} aconteceu${feitos === 1 ? '' : 'ram'} em ${gs.length} grupo${gs.length === 1 ? '' : 's'}</span>
     </div>
@@ -467,7 +472,7 @@ function editarMaterial(m, depois) {
       <div class="field"><label for="fm-tit">Título *</label><input class="input" id="fm-tit" required maxlength="200" value="${esc(m?.titulo || '')}" placeholder="Ex.: Estudo sobre oração"></div>
       <div class="field"><label for="fm-cat">Para quê *</label><select class="input" id="fm-cat">${CATEGORIAS.map((c) => `<option value="${c.id}" ${m?.categoria === c.id ? 'selected' : ''}>${c.nome}</option>`).join('')}</select></div>
       <div class="field"><label for="fm-url">Link</label><input class="input" id="fm-url" maxlength="500" value="${esc(m?.url || '')}" placeholder="Google Drive, YouTube, site... (https://)">
-        <span class="hint">O arquivo fica no Drive (ou onde estiver): o site guarda só o link.</span></div>
+</div>
       <div class="field"><label for="fm-desc">Descrição</label><textarea class="input" id="fm-desc" maxlength="500" placeholder="Do que se trata e quando usar">${esc(m?.descricao || '')}</textarea></div>
       <div class="janela-acoes rodape-acoes">
         ${!novo ? `<button type="button" class="link-btn danger com-icone" id="fm-apagar">${icon('lixeira')}Tirar do site</button>` : '<span></span>'}
