@@ -141,7 +141,11 @@ async function rota(silencioso = false) {
   const caminho = caminhoAtual();
 
   if (PUBLICAS[caminho] && (caminho === '/nova-senha' || !sessao.usuario)) { document.body.dataset.tela = 'acesso'; return PUBLICAS[caminho](app); }
-  if (!sessao.usuario) return navegar('/entrar');
+  if (!sessao.usuario) {
+    // Link aberto sem estar logado (ex.: o da mensagem da Pastoral): depois de entrar, volta para ele
+    if (caminho !== '/' && !PUBLICAS[caminho]) sessionStorage.setItem('hype_depois', location.hash);
+    return navegar('/entrar');
+  }
   if (PUBLICAS[caminho]) return navegar('/');
   if (sessao.usuario.cd_status !== 1) return acesso.aguardando(app);
 
@@ -259,7 +263,9 @@ export async function entrou() {
   sessao.usuario = (await api('GET', '/auth/eu')).usuario;
   podeEnviarMini(podeAlgum('pessoas.editar'));
   app.innerHTML = '';
-  if (caminhoAtual() === '/') await rota(); else navegar('/');
+  const depois = sessionStorage.getItem('hype_depois'); sessionStorage.removeItem('hype_depois');
+  if (depois && /^#\/[\w/?=&%-]*$/.test(depois)) location.hash = depois;
+  else if (caminhoAtual() === '/') await rota(); else navegar('/');
   atualizarContadores();
 }
 
