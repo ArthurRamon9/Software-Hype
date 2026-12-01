@@ -1,7 +1,7 @@
 // Agenda: reuniões dos ministérios, com convite no Google Agenda
 // © Arthur Ramon da Silva — Todos os direitos reservados.
-import { api, sessao, preaquecer } from '../api.js';
-import { esc, $, icon, aviso, avisoErro, ocupado, janela, confirmar, hojeISO } from '../ui.js';
+import { api, sessao, preaquecer, pode } from '../api.js';
+import { esc, $, icon, aviso, avisoErro, ocupado, janela, confirmar, hojeISO, semAcento } from '../ui.js';
 import { abrirWhatsApp } from '../whats.js';
 
 let periodo = 'proximas';
@@ -52,6 +52,9 @@ export async function render(conteudo) {
   const dias = [];
   for (const r of lista) { const dia = r.inicio.slice(0, 10); let g = dias.find((x) => x.dia === dia); if (!g) dias.push(g = { dia, itens: [] }); g.itens.push(r); }
 
+  // Quem abre a tela Discipulado vê o caminho para alterar o encontro por lá
+  const abreDiscipulado = pode('discipulado.ver_todos') || pode('acessos.gerenciar')
+    || (sessao.usuario.ministerios || []).some((m) => semAcento(m.nome).trim() === 'discipulado');
   const reuniao = (r) => {
     const semEmail = r.pessoas.filter((p) => !p.tem_email).length;
     const convidados = r.pessoas.filter((p) => p.dt_convite).length;
@@ -62,7 +65,8 @@ export async function render(conteudo) {
         <h3>${esc(r.titulo)}</h3>
         <div class="meta">${r.local ? `<span>${icon('local')}${esc(r.local)}</span>` : ''}
           <span>${icon('pessoas')}${r.pessoas.length} participante${r.pessoas.length === 1 ? '' : 's'}</span>
-          ${r.cancelada ? '' : r.pode_editar ? `<span>${icon('email')}${convidados ? `Na agenda de ${convidados} pelo convite` : emailAtivo ? 'Convite ainda não enviado' : 'Convite não enviado (e-mail do site desligado)'}${semEmail ? ` · ${semEmail} sem e-mail` : ''}</span>` : r.eu_participo ? `<span>${icon('email')}Convite no seu e-mail</span>` : ''}
+          ${r.discipulado ? `<span>${icon('discipulado')}Encontro do Discipulado${abreDiscipulado ? ' · <a href="#/discipulado">altere por lá</a>' : ''}</span>`
+            : r.cancelada ? '' : r.pode_editar ? `<span>${icon('email')}${convidados ? `Na agenda de ${convidados} pelo convite` : emailAtivo ? 'Convite ainda não enviado' : 'Convite não enviado (e-mail do site desligado)'}${semEmail ? ` · ${semEmail} sem e-mail` : ''}</span>` : r.eu_participo ? `<span>${icon('email')}Convite no seu e-mail</span>` : ''}
         </div>
         ${r.descricao ? `<p class="small muted" style="margin-top:6px">${esc(r.descricao)}</p>` : ''}
       </div>

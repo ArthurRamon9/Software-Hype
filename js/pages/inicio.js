@@ -180,28 +180,37 @@ async function inicioBasico(conteudo, ola) {
     ? '<div class="quando">Hoje</div><h2>Hoje tem Hype!</h2>'
     : `<div class="quando">Próximo encontro</div><h2>${sexta.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase())}</h2>
       <p style="font-size:16px;color:#fff">${faltam === 1 ? 'É amanhã!' : `Faltam ${faltam} dias.`}</p>`}</div></section>`;
-  conteudo.innerHTML = `${ola}<div id="novidade-slot"></div>${destaque}${await minhaSexta(true)}
+  // Quem só tem estas telas vê poucos quadros: o dos ministérios dela fecha a linha e dá o que fazer em seguida
+  const mins = sessao.usuario.ministerios || [];
+  const cartaoMinisterios = `<section class="painel"><div class="painel-topo"><h2>${mins.length === 1 ? 'Seu ministério' : 'Seus ministérios'}</h2>
+      <a class="link-btn small" href="#/ministerios">Ver ministérios</a></div>
+    ${mins.length ? `<ul class="lista-simples">${mins.map((m) => `<li><a href="#/documentos"><span class="ponto" style="background:var(--accent)"></span><b>${esc(m.nome)}</b><span>${m.lider ? 'Você lidera' : 'Arquivos e documentos'}</span></a></li>`).join('')}</ul>`
+      : '<p class="muted" style="margin:0;padding:4px 18px 16px">Você ainda não está em nenhum ministério. Veja os ministérios do Hype e fale com o líder do que você quer servir.</p>'}</section>`;
+  conteudo.innerHTML = `${ola}<div id="novidade-slot"></div>${destaque}${await minhaSexta(true, cartaoMinisterios)}
     <p class="hint" style="margin-top:16px">Tem uma ideia para o site? Mande em <a href="#/sugestoes">Sugestões</a>. Os arquivos dos ministérios ficam em <a href="#/documentos">Documentos</a>.</p>`;
   pintarNovidade();
 }
 
-// "Suas escalas" e "Próximas reuniões" da própria pessoa (todo mundo tem). sempre = mostra mesmo vazio.
-async function minhaSexta(sempre) {
+// "Suas escalas" e "Próximos encontros" da própria pessoa (todo mundo tem). sempre = mostra mesmo vazio.
+// extras = quadros a mais na mesma linha (o Início de quem tem poucas telas não fica com buraco).
+async function minhaSexta(sempre, extras = '') {
   const [minhas, agenda] = await Promise.all([api('GET', '/escalas/minhas').catch(() => ({ vinculado: false, itens: [] })),
     api('GET', '/agenda?periodo=proximas').catch(() => ({ reunioes: [] }))]);
   const eu = sessao.usuario.pessoa_id;
   // só as reuniões em que a pessoa está (líder vê as de todos na Agenda, mas aqui é "as suas")
   const reunioes = (agenda.reunioes || []).filter((r) => !r.cancelada && (r.eu_participo || r.pode_editar || !eu)).slice(0, 3);
   if (!sempre && !minhas.itens.length && !reunioes.length) return '';
+  // encontro do discipulado entra aqui junto com as reuniões (quem mexe nele é a tela Discipulado)
+  const soDiscipulado = reunioes.length && reunioes.every((r) => r.discipulado);
   const diaSemana = (iso) => parseISO(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace(/^./, (c) => c.toUpperCase());
   const escalas = minhas.itens.length
     ? `<ul class="lista-simples">${minhas.itens.slice(0, 4).map((i) => `<li><a href="#/escalas"><span class="ponto" style="background:${esc(i.cor)}"></span><b>${diaSemana(i.data)}</b><span>${esc(i.ministerio)}${i.funcao ? ` · ${esc(i.funcao)}` : ''}</span></a></li>`).join('')}</ul>`
     : `<p class="muted" style="margin:0;padding:4px 18px 16px">${minhas.vinculado ? 'Você não está em nenhuma escala por enquanto.' : 'Sua conta ainda não está ligada ao seu cadastro. Peça a um administrador para ligar: aí suas escalas aparecem aqui.'}</p>`;
   const agendaHtml = reunioes.length
-    ? `<ul class="lista-simples">${reunioes.map((r) => `<li><a href="#/agenda"><span class="ponto" style="background:${esc(r.cor)}"></span><b>${diaSemana(r.inicio.slice(0, 10))} · ${r.inicio.slice(11, 16).replace(':', 'h')}</b><span>${esc(r.titulo)} · ${esc(r.ministerio)}</span></a></li>`).join('')}</ul>`
-    : '<p class="muted" style="margin:0;padding:4px 18px 16px">Nenhuma reunião marcada para você.</p>';
-  return `<div class="grade-2">
-      <section class="painel"><div class="painel-topo"><h2>Suas escalas</h2><a class="link-btn small" href="#/escalas">Ver escalas</a></div>${escalas}</section>
-      <section class="painel"><div class="painel-topo"><h2>Próximas reuniões</h2><a class="link-btn small" href="#/agenda">Ver agenda</a></div>${agendaHtml}</section>
-    </div>`;
+    ? `<ul class="lista-simples">${reunioes.map((r) => `<li><a href="#/agenda"><span class="ponto" style="background:${esc(r.cor)}"></span><b>${diaSemana(r.inicio.slice(0, 10))} · ${r.inicio.slice(11, 16).replace(':', 'h')}</b><span>${esc(r.titulo)}${soDiscipulado ? '' : ` · ${esc(r.ministerio)}`}</span></a></li>`).join('')}</ul>`
+    : '<p class="muted" style="margin:0;padding:4px 18px 16px">Nada marcado para você por enquanto.</p>';
+  const cartoes = `<section class="painel"><div class="painel-topo"><h2>Suas escalas</h2><a class="link-btn small" href="#/escalas">Ver escalas</a></div>${escalas}</section>
+      <section class="painel"><div class="painel-topo"><h2>${soDiscipulado ? 'Seu discipulado' : 'Próximos encontros'}</h2><a class="link-btn small" href="#/agenda">Ver agenda</a></div>${agendaHtml}</section>
+      ${extras}`;
+  return `<div class="grade-cartoes${extras ? ' c3' : ''}">${cartoes}</div>`;
 }

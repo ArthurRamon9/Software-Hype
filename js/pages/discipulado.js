@@ -21,11 +21,6 @@ const SITUACAO = {
   aconteceu: { nome: 'Aconteceu', tag: 'ok' },
   nao_aconteceu: { nome: 'Não aconteceu', tag: 'bad' },
 };
-const CATEGORIAS = [
-  { id: 'pessoal', nome: 'Desenvolvimento pessoal', sub: 'Para a vida e o crescimento de cada discipulador' },
-  { id: 'teologia', nome: 'Teologia', sub: 'Estudos para firmar a base bíblica' },
-  { id: 'encontro', nome: 'Preparação dos encontros', sub: 'Roteiros, temas e perguntas para usar no grupo' },
-];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
 // ---------- Datas ----------
@@ -80,7 +75,8 @@ export async function render(conteudo) {
     <div class="cabecalho"><div><h1>Discipulado</h1>
       <p class="sub">${organiza ? 'Todos os grupos, os encontros de cada um e os materiais para os discipuladores.' : 'Os seus grupos, os encontros e os materiais para se preparar.'} O combinado é um encontro por mês ou a cada 45 dias.</p></div>
       <div class="acoes">${organiza && aba === 'grupos' ? `<button class="btn primary" id="disc-novo">${icon('plus')} Novo grupo</button>` : ''}
-        ${organiza && aba === 'materiais' ? `<button class="btn primary" id="mat-novo">${icon('plus')} Adicionar material</button>` : ''}</div></div>
+        ${organiza && aba === 'materiais' ? `<button class="btn" id="mat-cats">${icon('lapis')} Categorias</button>
+          ${dados.categorias.length ? `<button class="btn primary" id="mat-novo">${icon('plus')} Adicionar material</button>` : ''}` : ''}</div></div>
     ${!sessao.usuario.pessoa_id && !organiza ? '<p class="msg aviso" style="margin-bottom:14px">Sua conta ainda não está ligada ao seu cadastro do Hype. Peça a um administrador para ligar em Acessos, senão seus grupos não aparecem.</p>' : ''}
     <div class="abas" id="disc-aba" style="margin-bottom:16px">
       <button data-a="grupos" class="${aba === 'grupos' ? 'ativo' : ''}">${organiza ? 'Grupos' : 'Meus grupos'}<span class="sug-n">${ativos.length}</span></button>
@@ -92,6 +88,7 @@ export async function render(conteudo) {
   $('#disc-aba').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || b.dataset.a === aba) return; aba = b.dataset.a; render(conteudo).catch(avisoErro); });
   $('#disc-novo')?.addEventListener('click', () => editarGrupo(null, recarregar));
   $('#mat-novo')?.addEventListener('click', () => editarMaterial(null, recarregar));
+  $('#mat-cats')?.addEventListener('click', () => editarCategorias(recarregar));
   const corpo = $('#disc-corpo');
   if (aba === 'calendario') pintarCalendario(corpo, recarregar);
   else if (aba === 'materiais') pintarMateriais(corpo, recarregar);
@@ -179,13 +176,20 @@ function abrirGrupo(id, recarregar) {
   const item = (e) => {
     const pendente = e.situacao === 'previsto' && e.data < dados.hoje;
     const cls = pendente ? 'pendente' : e.situacao === 'previsto' ? (e.data >= dados.hoje ? 'futuro' : '') : e.situacao;
-    return `<li class="disc-tl-item ${cls} ${e.anotacoes ? 'clicavel tem-nota' : ''}" data-enc="${e.id}" ${e.anotacoes ? 'title="Toque para ver as anotações"' : ''}><i class="disc-tl-ponto"></i>
-      <div class="cresce"><span class="disc-tl-data"><b>${fmtData(e.data)}</b> ${diaSemana(e.data)}${e.hora ? `, ${e.hora.replace(':', 'h')}` : ''}</span>
-        ${e.tema ? `<span>${esc(e.tema)}</span>` : ''}${e.local ? `<small>${icon('local')}${esc(e.local)}</small>` : ''}${e.anotacoes ? `<small class="disc-nota">${esc(e.anotacoes)}</small><span class="disc-nota-ver">Ver anotações</span>` : ''}</div>
-      <span class="disc-tl-lado">${pendente && mexe
-        ? `<span class="disc-marcar"><span class="small muted">Aconteceu?</span><button type="button" class="btn sm" data-marcar="aconteceu">Sim</button><button type="button" class="btn sm" data-marcar="nao_aconteceu">Não</button></span>`
-        : `<span class="tag ${pendente ? 'warn' : SITUACAO[e.situacao].tag}">${pendente ? 'Falta marcar' : SITUACAO[e.situacao].nome}</span>`}
-      ${mexe ? `<button type="button" class="btn-icone" data-editar title="Editar encontro" aria-label="Editar encontro">${icon('lapis')}</button>` : ''}</span></li>`;
+    const rotNota = e.situacao === 'nao_aconteceu' ? 'Por que não aconteceu' : e.situacao === 'aconteceu' ? 'Como foi' : 'Anotações';
+    return `<li class="disc-tl-item ${cls}" data-enc="${e.id}"><i class="disc-tl-ponto"></i>
+      <div class="cresce">
+        <div class="disc-tl-cab">
+          <span class="disc-tl-data"><b>${fmtData(e.data)}</b> ${diaSemana(e.data)}${e.hora ? `, ${e.hora.replace(':', 'h')}` : ''}</span>
+          <span class="disc-tl-lado">${pendente && mexe
+            ? `<span class="disc-marcar"><span class="small muted">Aconteceu?</span><button type="button" class="btn sm" data-marcar="aconteceu">Sim</button><button type="button" class="btn sm" data-marcar="nao_aconteceu">Não</button></span>`
+            : `<span class="tag ${pendente ? 'warn' : SITUACAO[e.situacao].tag}">${pendente ? 'Falta marcar' : SITUACAO[e.situacao].nome}</span>`}
+          ${mexe ? `<button type="button" class="btn-icone" data-editar title="Editar encontro" aria-label="Editar encontro">${icon('lapis')}</button>` : ''}</span>
+        </div>
+        ${e.tema ? `<span class="disc-tl-tema">${esc(e.tema)}</span>` : ''}${e.local ? `<small>${icon('local')}${esc(e.local)}</small>` : ''}
+        ${e.anotacoes ? `<div class="disc-nota"><span class="disc-nota-rot">${rotNota}</span><p>${esc(e.anotacoes)}</p>
+          <button type="button" class="disc-nota-mais" data-mais hidden>Ler tudo</button></div>` : ''}
+      </div></li>`;
   };
   janela({
     titulo: nomeGrupo(g),
@@ -198,7 +202,7 @@ function abrirGrupo(id, recarregar) {
         ${mexe && ativo ? `<div class="disc-acoes"><button type="button" class="btn primary" id="dg-encontro">${icon('agendaMais')} Marcar encontro</button>
           <button type="button" class="btn" id="dg-editar">${icon('lapis')} ${dados.organiza ? 'Editar grupo' : 'Pessoas e observações'}</button></div>` : ''}
         ${mexe && !ativo && dados.organiza ? `<div class="disc-acoes"><button type="button" class="btn" id="dg-reabrir">Reabrir grupo</button>
-          ${pode('acessos.gerenciar') ? `<button type="button" class="link-btn danger com-icone" id="dg-apagar">${icon('lixeira')}Apagar de vez</button>` : ''}</div>` : ''}
+          ${pode('acessos.gerenciar') ? `<button type="button" class="link-btn danger com-icone" id="dg-apagar">${icon('lixeira')}Excluir grupo</button>` : ''}</div>` : ''}
       </div>
       <dl class="disc-meta">
         <div><dt>Discipulador</dt><dd>${g.discipulador_nome ? esc(g.discipulador_nome) : '—'}</dd></div>
@@ -223,6 +227,9 @@ function abrirGrupo(id, recarregar) {
       </div></div>`,
     aoAbrir: (j, fechar) => {
       const depois = () => { fechar(); recarregar(g.id).catch(avisoErro); };
+      // o botão "Ler tudo" só aparece na anotação que não coube nas três linhas
+      j.querySelectorAll('.disc-nota').forEach((n) => { const t = n.querySelector('p');
+        if (t.scrollHeight - t.clientHeight > 2) n.querySelector('.disc-nota-mais').hidden = false; });
       j.querySelector('#dg-encontro')?.addEventListener('click', () => editarEncontro(g, null, depois));
       j.querySelector('#dg-encontro2')?.addEventListener('click', () => editarEncontro(g, null, depois));
       j.querySelector('#dg-editar')?.addEventListener('click', () => editarGrupo(g, () => { fechar(); return recarregar(g.id); }));
@@ -230,16 +237,18 @@ function abrirGrupo(id, recarregar) {
         try { await api('PUT', `/discipulado/grupos/${g.id}`, { ...corpoGrupo(g), ativo: true }); aviso('Grupo reaberto.'); depois(); } catch (err) { avisoErro(err); }
       }));
       j.querySelector('#dg-apagar')?.addEventListener('click', async () => {
-        if (!(await confirmar(`Apagar "${nomeGrupo(g)}" com todos os encontros? Isso não tem volta.`, { botao: 'Apagar de vez', perigo: true }))) return;
-        try { await api('DELETE', `/discipulado/grupos/${g.id}`); aviso('Grupo apagado.'); fechar(); recarregar().catch(avisoErro); } catch (err) { avisoErro(err); }
+        if (!(await confirmar(`Excluir "${nomeGrupo(g)}" com todos os encontros e anotações? Isso não tem volta.`, { botao: 'Excluir', perigo: true }))) return;
+        try { await api('DELETE', `/discipulado/grupos/${g.id}`); aviso('Grupo excluído.'); fechar(); recarregar().catch(avisoErro); } catch (err) { avisoErro(err); }
       });
       j.querySelector('.disc-tl').addEventListener('click', async (ev) => {
         const li = ev.target.closest('[data-enc]'); if (!li) return;
         const e = a.encs.find((x) => x.id === Number(li.dataset.enc));
         const marcar = ev.target.closest('[data-marcar]');
         if (ev.target.closest('[data-editar]')) return mexe && editarEncontro(g, e, depois);
-        // tocar no encontro abre/fecha as anotações (na lista fica só o começo)
-        if (!marcar) { if (e.anotacoes) li.classList.toggle('aberto'); return; }
+        // "Ler tudo" abre e fecha a anotação ali mesmo (na lista ficam as primeiras linhas)
+        const mais = ev.target.closest('[data-mais]');
+        if (mais) { const n = mais.closest('.disc-nota'); n.classList.toggle('aberto'); mais.textContent = n.classList.contains('aberto') ? 'Mostrar menos' : 'Ler tudo'; return; }
+        if (!marcar) return;
         if (!mexe) return;
         await ocupado(marcar, async () => {
           try { await api('PUT', `/discipulado/encontros/${e.id}`, { ...e, situacao: marcar.dataset.marcar }); aviso('Encontro atualizado.'); depois(); } catch (err) { avisoErro(err); }
@@ -283,7 +292,7 @@ function editarGrupo(g, depois) {
       j.querySelector('#fg-freq')?.addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; freq = Number(b.dataset.f); j.alterou = true; j.querySelectorAll('#fg-freq button').forEach((x) => x.classList.toggle('ativo', x === b)); });
       const lista = j.querySelector('#fg-membros'), busca = j.querySelector('#fg-busca'), achados = j.querySelector('#fg-achados');
       const pintarMembros = () => {
-        lista.innerHTML = membros.length ? membros.map((p) => `<li>${nomeComRef(p)}<button type="button" class="btn-icone" data-tirar="${p.id}" title="Tirar do grupo" aria-label="Tirar ${esc(p.nome)} do grupo">${icon('xis')}</button></li>`).join('')
+        lista.innerHTML = membros.length ? membros.map((p) => `<li>${nomeComRef(p)}<button type="button" class="btn-icone" data-tirar="${p.id}" title="Remover do grupo" aria-label="Remover ${esc(p.nome)} do grupo">${icon('xis')}</button></li>`).join('')
           : '<li class="muted small">Ninguém ainda. Busque pelo nome abaixo.</li>';
       };
       pintarMembros();
@@ -352,7 +361,7 @@ function editarEncontro(g, e, depois) {
       <div class="field"><label for="fe-notas" id="fe-notas-rot">Anotações</label><textarea class="input" id="fe-notas" rows="7" maxlength="2000" style="min-height:150px">${esc(e?.anotacoes || '')}</textarea>
         <span class="hint">Só o discipulador do grupo, o líder do Discipulado e os administradores veem.</span></div>
       <div class="janela-acoes rodape-acoes">
-        ${!novo ? `<button type="button" class="link-btn danger com-icone" id="fe-apagar">${icon('lixeira')}Apagar</button>` : '<span></span>'}
+        ${!novo ? `<button type="button" class="link-btn danger com-icone" id="fe-apagar">${icon('lixeira')}Excluir encontro</button>` : '<span></span>'}
         <div class="dir-acoes"><button type="button" class="btn" data-fechar>Cancelar</button><button class="btn primary">${novo ? 'Salvar encontro' : 'Salvar'}</button></div></div></form>`,
     aoAbrir: (j, fechar) => {
       const data = j.querySelector('#fe-data');
@@ -374,8 +383,8 @@ function editarEncontro(g, e, depois) {
         });
       });
       j.querySelector('#fe-apagar')?.addEventListener('click', async () => {
-        if (!(await confirmar(`Apagar o encontro de ${fmtData(e.data)}?`, { botao: 'Apagar', perigo: true }))) return;
-        try { await api('DELETE', `/discipulado/encontros/${e.id}`); aviso('Encontro apagado.'); fechar(); depois(); } catch (err) { avisoErro(err); }
+        if (!(await confirmar(`Excluir o encontro de ${fmtData(e.data)}? As anotações dele vão junto.`, { botao: 'Excluir', perigo: true }))) return;
+        try { await api('DELETE', `/discipulado/encontros/${e.id}`); aviso('Encontro excluído.'); fechar(); depois(); } catch (err) { avisoErro(err); }
       });
     },
   });
@@ -448,47 +457,103 @@ function pintarCalendario(corpo, recarregar) {
 }
 
 // ---------- Materiais ----------
+// As categorias são do líder: ele cria as que quiser, com título e descrição (igual às funções das escalas).
 function pintarMateriais(corpo, recarregar) {
-  const { materiais, organiza } = dados;
-  corpo.innerHTML = materiais.length || organiza ? CATEGORIAS.map((c) => {
-    const l = materiais.filter((m) => m.categoria === c.id);
-    return `<section class="painel ${c.id !== 'pessoal' ? 'mt' : ''}"><div class="painel-topo"><h2>${c.nome}</h2><span class="sub">${c.sub}</span></div>
+  const { materiais, categorias, organiza } = dados;
+  if (!categorias.length) {
+    corpo.innerHTML = `<div class="painel vazio"><b>Nenhuma categoria ainda</b>${organiza
+      ? 'As categorias organizam os materiais (ex.: Teologia, Treinamento, Roteiros dos encontros). Crie as suas e depois adicione os materiais.<br><button class="btn primary" id="mat-cats2">Criar categorias</button>'
+      : 'Quando o líder do Discipulado organizar os materiais, eles aparecem aqui.'}</div>`;
+    corpo.querySelector('#mat-cats2')?.addEventListener('click', () => editarCategorias(recarregar));
+    return;
+  }
+  corpo.innerHTML = categorias.map((c, n) => {
+    const l = materiais.filter((m) => m.categoria_id === c.id);
+    return `<section class="painel ${n ? 'mt' : ''}"><div class="painel-topo"><h2>${esc(c.nome)}</h2>${c.descricao ? `<span class="sub">${esc(c.descricao)}</span>` : ''}</div>
       <div class="painel-corpo">${l.length ? `<ul class="disc-materiais">${l.map((m) => `<li class="${organiza ? 'clicavel' : ''}" data-mat="${m.id}">
           <div class="cresce"><b>${esc(m.titulo)}</b>${m.descricao ? `<small>${esc(m.descricao)}</small>` : ''}</div>
           ${m.url ? `<a class="btn sm" href="${esc(m.url)}" target="_blank" rel="noopener" data-nao-editar>${icon('externo')} Abrir</a>` : ''}</li>`).join('')}</ul>`
         : `<p class="muted small">Nada aqui ainda.${organiza ? ' Use "Adicionar material".' : ''}</p>`}</div></section>`;
-  }).join('') : '<div class="painel vazio"><b>Nenhum material ainda</b>Quando o líder do Discipulado adicionar estudos e roteiros, eles aparecem aqui.</div>';
+  }).join('');
   corpo.onclick = (e) => {
     if (!organiza || e.target.closest('[data-nao-editar]')) return;
     const li = e.target.closest('[data-mat]'); if (li) editarMaterial(materiais.find((m) => m.id === Number(li.dataset.mat)), recarregar);
   };
 }
 
+// Categorias dos materiais: título à esquerda, descrição à direita; só grava ao salvar
+function editarCategorias(depois) {
+  let linhas = dados.categorias.map((c) => ({ id: c.id, nome: c.nome, descricao: c.descricao || '' }));
+  const quantos = (id) => dados.materiais.filter((m) => m.categoria_id === id).length;
+  janela({
+    titulo: 'Categorias dos materiais',
+    larga: true,
+    corpo: `<form id="dc-form" style="display:grid;gap:12px">
+      <p class="hint">Cada categoria vira um bloco na aba Materiais. Dê um título e, se quiser, uma descrição curta dizendo para que ela serve.</p>
+      <div class="dc-cab"><span>Categoria</span><span>Descrição</span><span></span></div>
+      <div id="dc-lista" class="dc-lista"></div>
+      <button type="button" class="btn sm dc-add" id="dc-add">${icon('plus')} Adicionar categoria</button>
+      <div class="janela-acoes rodape-acoes"><span></span>
+        <div class="dir-acoes"><button type="button" class="btn" data-fechar>Cancelar</button><button class="btn primary">Salvar</button></div></div></form>`,
+    aoAbrir: (j, fechar) => {
+      const box = j.querySelector('#dc-lista');
+      const ler = () => { linhas = [...box.querySelectorAll('.dc-linha')].map((l) => ({ id: l.dataset.id ? Number(l.dataset.id) : null, nome: l.querySelector('.dc-nome').value, descricao: l.querySelector('.dc-desc').value })); };
+      const pintar = (focar) => {
+        box.innerHTML = linhas.map((c) => { const n = c.id ? quantos(c.id) : 0;
+          return `<div class="dc-linha" ${c.id ? `data-id="${c.id}"` : ''}>
+            <input class="input dc-nome" value="${esc(c.nome)}" maxlength="80" placeholder="Ex.: Teologia" aria-label="Título da categoria">
+            <input class="input dc-desc" value="${esc(c.descricao)}" maxlength="200" placeholder="Para que serve (opcional)" aria-label="Descrição da categoria">
+            <button type="button" class="btn-icone dc-tirar" ${n ? 'disabled' : ''} title="${n ? `Tem ${n} ${n === 1 ? 'material' : 'materiais'}. Mude ${n === 1 ? 'ele' : 'eles'} de categoria antes de excluir.` : 'Excluir esta categoria'}" aria-label="Excluir esta categoria">${icon('lixeira')}</button></div>`;
+        }).join('') || '<p class="muted small dc-vazio">Nenhuma categoria ainda.</p>';
+        if (focar) box.querySelector('.dc-linha:last-child .dc-nome')?.focus();
+      };
+      pintar();
+      j.querySelector('#dc-add').addEventListener('click', () => { ler(); linhas.push({ id: null, nome: '', descricao: '' }); j.alterou = true; pintar(true); });
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('.dc-tirar:not([disabled])'); if (!b) return;
+        ler(); linhas.splice([...box.querySelectorAll('.dc-linha')].indexOf(b.closest('.dc-linha')), 1); j.alterou = true; pintar();
+      });
+      box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList.contains('dc-nome')) { e.preventDefault(); j.querySelector('#dc-add').click(); } });
+      if (!linhas.length) j.querySelector('#dc-add').click();
+      j.alterou = false;
+      j.querySelector('#dc-form').addEventListener('submit', async (e) => {
+        e.preventDefault(); ler();
+        const categorias = linhas.filter((c) => c.nome.trim()).map((c) => ({ id: c.id, nome: c.nome.trim(), descricao: c.descricao.trim() }));
+        const saem = dados.categorias.filter((c) => !categorias.some((x) => x.id === c.id));
+        if (saem.length && !(await confirmar(`Excluir ${saem.map((c) => `"${c.nome}"`).join(', ')}? ${saem.length === 1 ? 'A categoria some' : 'As categorias somem'} da aba Materiais.`, { botao: 'Excluir e salvar', perigo: true }))) return;
+        await ocupado(e.submitter, async () => {
+          try { await api('PUT', '/discipulado/categorias', { categorias }); aviso('Categorias salvas.'); fechar(); depois(); } catch (err) { avisoErro(err); }
+        });
+      });
+    },
+  });
+}
+
 function editarMaterial(m, depois) {
   const novo = !m;
+  const cats = dados.categorias;
   janela({
     titulo: novo ? 'Adicionar material' : 'Editar material',
     corpo: `<form id="fm" style="display:grid;gap:14px">
       <div class="field"><label for="fm-tit">Título *</label><input class="input" id="fm-tit" required maxlength="200" value="${esc(m?.titulo || '')}" placeholder="Ex.: Estudo sobre oração"></div>
-      <div class="field"><label for="fm-cat">Para quê *</label><select class="input" id="fm-cat">${CATEGORIAS.map((c) => `<option value="${c.id}" ${m?.categoria === c.id ? 'selected' : ''}>${c.nome}</option>`).join('')}</select></div>
-      <div class="field"><label for="fm-url">Link</label><input class="input" id="fm-url" maxlength="500" value="${esc(m?.url || '')}" placeholder="Google Drive, YouTube, site... (https://)">
-</div>
+      <div class="field"><label for="fm-cat">Categoria *</label><select class="input" id="fm-cat">${cats.map((c) => `<option value="${c.id}" ${m?.categoria_id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+      <div class="field"><label for="fm-url">Link</label><input class="input" id="fm-url" maxlength="500" value="${esc(m?.url || '')}" placeholder="Google Drive, YouTube, site... (https://)"></div>
       <div class="field"><label for="fm-desc">Descrição</label><textarea class="input" id="fm-desc" maxlength="500" placeholder="Do que se trata e quando usar">${esc(m?.descricao || '')}</textarea></div>
       <div class="janela-acoes rodape-acoes">
-        ${!novo ? `<button type="button" class="link-btn danger com-icone" id="fm-apagar">${icon('lixeira')}Tirar do site</button>` : '<span></span>'}
+        ${!novo ? `<button type="button" class="link-btn danger com-icone" id="fm-apagar">${icon('lixeira')}Excluir material</button>` : '<span></span>'}
         <div class="dir-acoes"><button type="button" class="btn" data-fechar>Cancelar</button><button class="btn primary">${novo ? 'Adicionar' : 'Salvar'}</button></div></div></form>`,
     aoAbrir: (j, fechar) => {
       j.querySelector('#fm-tit').focus();
       j.querySelector('#fm').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const corpo = { titulo: j.querySelector('#fm-tit').value, categoria: j.querySelector('#fm-cat').value, url: j.querySelector('#fm-url').value, descricao: j.querySelector('#fm-desc').value };
+        const corpo = { titulo: j.querySelector('#fm-tit').value, categoria_id: Number(j.querySelector('#fm-cat').value), url: j.querySelector('#fm-url').value, descricao: j.querySelector('#fm-desc').value };
         await ocupado(e.submitter, async () => {
           try { await api(novo ? 'POST' : 'PUT', novo ? '/discipulado/materiais' : `/discipulado/materiais/${m.id}`, corpo); aviso(novo ? 'Material adicionado.' : 'Material salvo.'); fechar(); depois(); } catch (err) { avisoErro(err); }
         });
       });
       j.querySelector('#fm-apagar')?.addEventListener('click', async () => {
-        if (!(await confirmar(`Tirar "${m.titulo}" do site?`, { botao: 'Tirar do site', perigo: true }))) return;
-        try { await api('DELETE', `/discipulado/materiais/${m.id}`); aviso('Material tirado.'); fechar(); depois(); } catch (err) { avisoErro(err); }
+        if (!(await confirmar(`Excluir o material "${m.titulo}"? Ele sai da lista para todos os discipuladores.`, { botao: 'Excluir', perigo: true }))) return;
+        try { await api('DELETE', `/discipulado/materiais/${m.id}`); aviso('Material excluído.'); fechar(); depois(); } catch (err) { avisoErro(err); }
       });
     },
   });
