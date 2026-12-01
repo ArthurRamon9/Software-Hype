@@ -1747,3 +1747,6 @@ html { -webkit-tap-highlight-color: transparent; }
   .dcal-resumo { margin-left: 0; width: 100%; }
   .disc-encontros li { flex-wrap: wrap; }
 }
+
+/* Celular estreito (320px): os dois botões da chamada cabem lado a lado */
+@media (max-width: 380px) { .barra-salvar .btn { min-width: 0; flex: 1 1 0; } .barra-salvar #resto { white-space: normal; font-size: 13px; } }
