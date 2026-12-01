@@ -138,7 +138,7 @@ export async function render(conteudo) {
       <div class="quadro-topo">
         <div><h2><i></i>${esc(m.nome)}</h2><span class="muted small">${pode ? 'Você monta esta escala: toque em Montar (ou na sexta) para escolher quem serve.' : 'Só o líder do ministério altera esta escala.'}</span></div>
         <div class="acoes">
-          ${temAlguem ? `<button class="btn sm primary" id="texto">${icon('whats')} Enviar para o grupo</button>` : ''}
+          ${pode && temAlguem ? `<button class="btn sm primary" id="texto">${icon('whats')} Enviar para o grupo</button>` : ''}
           ${noMenu ? `<button class="btn sm icone" id="mais-esc" title="Mais opções" aria-label="Mais opções">${icon('mais')}</button>`
             : opcoes.map((o, i) => (o.href ? `<a class="btn sm" href="${esc(o.href)}">${icon(o.ic)} ${esc(o.rot)}</a>` : `<button class="btn sm" data-opcao="${i}">${icon(o.ic)} ${esc(o.rot)}</button>`)).join('')}
         </div>
@@ -163,7 +163,7 @@ export async function render(conteudo) {
         return Array.from({ length: n }, (_, k) => [k === 0 ? (b.rot || 'Escalados') : '', ...cols.map((c) => c[k] || '')]);
       })],
   }]);
-  // Enviar para o grupo: imagem da escala (no estilo do Hype) e o texto organizado para o WhatsApp
+  // Enviar para o grupo: imagem da escala (no estilo do Hype) e o texto organizado para o WhatsApp. Só quem monta a escala (líder dele ou administrador) envia
   $('#texto')?.addEventListener('click', () => enviarParaGrupo({ m, sextas, blocos, naCelula, prox }));
   if ($('#mais-esc')) menuAcoes($('#mais-esc'), opcoes);
   $('#quadro').querySelectorAll('[data-opcao]').forEach((b) => b.addEventListener('click', () => opcoes[Number(b.dataset.opcao)].acao()));
