@@ -218,7 +218,7 @@ export async function render(conteudo) {
       });
       j.querySelector('#excluir')?.addEventListener('click', async () => {
         fechar();
-        if (!(await confirmar(`Excluir o grupo ${g.nome}? ${g.membros} pessoa(s) perdem as permissões dele.`, { botao: 'Excluir', perigo: true }))) return;
+        if (!(await confirmar(`Excluir o grupo ${g.nome}? ${g.membros === 1 ? '1 pessoa perde' : `${g.membros} pessoas perdem`} as permissões dele.`, { botao: 'Excluir', perigo: true }))) return;
         try { await api('DELETE', `/acessos/grupos/${g.id}`); aviso('Grupo excluído.'); render(conteudo).catch(avisoErro); } catch (err) { avisoErro(err); }
       });
     },

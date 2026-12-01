@@ -60,6 +60,7 @@ const somaColuna = (chart, i) => chart.data.datasets.reduce((t, d, k) => t + (ch
 const totalNoTopo = {
   id: 'totalNoTopo',
   afterDatasetsDraw(chart) {
+    if (!chart.$totalPronto) return;   // durante a animação as barras ainda estão se mexendo: o total entra quando param
     const { ctx } = chart; const ultimo = chart.data.datasets.map((_, k) => k).filter((k) => chart.isDatasetVisible(k)).pop();
     if (ultimo === undefined) return;
     const meta = chart.getDatasetMeta(ultimo);
@@ -85,6 +86,7 @@ export function barras(canvas, { rotulos, series, empilhado = false }) {
       data: { labels: rotulos, datasets: series.map((s) => ({ label: s.rotulo, data: s.dados, backgroundColor: s.cor, borderRadius: 3, borderSkipped: 'start', maxBarThickness: 26, borderColor: COR.fundo, borderWidth: empilhado ? { top: 2 } : 0 })) },
       options: {
         responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        animation: { onComplete: ({ chart }) => { if (!chart.$totalPronto) { chart.$totalPronto = true; chart.draw(); } } },
         plugins: { legend: legenda(series.length),
           tooltip: empilhado && series.length > 1 ? { ...dica, callbacks: { footer: (itens) => (itens.length ? `Total: ${fmtNum(Math.round(somaColuna(itens[0].chart, itens[0].dataIndex) * 10) / 10)}` : '') } } : dica },
         scales: escalas,

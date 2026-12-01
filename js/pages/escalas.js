@@ -44,7 +44,10 @@ export async function render(conteudo) {
   const temEscala = (m) => dados.itens.some((i) => i.ministerio_id === m.id);
   const abas = dados.ministerios.filter((m) => temEscala(m) || m.pode_editar);
   if (!abas.some((m) => m.id === minSel)) {
-    minSel = (abas.find((m) => m.pode_editar) || abas.find((m) => meus.has(m.id)) || abas[0])?.id || null;
+    // abre primeiro um ministério que já tem gente escalada no mês (o administrador monta todos: não abrir um vazio)
+    const comGente = abas.filter(temEscala);
+    minSel = (comGente.find((m) => meus.has(m.id) && m.pode_editar) || comGente.find((m) => meus.has(m.id)) || abas.find((m) => meus.has(m.id) && m.pode_editar)
+      || comGente.find((m) => m.pode_editar) || abas.find((m) => m.pode_editar) || abas[0])?.id || null;
   }
   const m = abas.find((x) => x.id === minSel);
 

@@ -52,7 +52,7 @@ export async function render(conteudo) {
   }
   if (ult && !ehHoje && ult.tema) destaque += `<p>Tema da última sexta: <b style="color:#fff">${esc(ult.tema)}</b></p>`;
   if (ult && !ehHoje && ult.visitantes) {
-    destaque += `<p>Na última sexta, ${ult.visitantes} visitante${ult.visitantes > 1 ? 's vieram' : ' veio'}. Que tal mandar uma mensagem para ${ult.visitantes > 1 ? 'eles' : 'ele'}?</p>`;
+    destaque += `<p>Na última sexta, ${ult.visitantes} visitante${ult.visitantes > 1 ? 's vieram' : ' veio'}. Que tal mandar uma mensagem para ${ult.visitantes > 1 ? 'eles' : 'ele'}?${pode('integracao.ver') ? ' <a href="#/integracao" style="color:#fff;text-decoration:underline">Abrir a Integração</a>' : ''}</p>`;
   }
   destaque += '</div>';
   if (ehHoje && pode('presenca.marcar')) destaque += `<a class="btn primary" href="#/presenca">${chamadaHoje ? 'Ver chamada' : 'Fazer a chamada'}</a>`;

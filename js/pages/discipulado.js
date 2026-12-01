@@ -152,10 +152,10 @@ function pintarGrupos(corpo, recarregar) {
   const semEquipe = organiza && !dados.equipe.length;
   corpo.innerHTML = `
     ${organiza && ativos.length ? `<div class="numeros n3 disc-numeros" style="margin-bottom:18px">
-      <div><span class="rot">Grupos</span><div class="val">${ativos.length}</div><span class="det">${new Set(ativos.map((g) => g.discipulador_id)).size} discipulador(es)</span></div>
+      <div><span class="rot">Grupos</span><div class="val">${ativos.length}</div><span class="det">${((n) => `${n} ${n === 1 ? 'discipulador' : 'discipuladores'}`)(new Set(ativos.map((g) => g.discipulador_id)).size)}</span></div>
       <div><span class="rot">Pessoas sendo discipuladas</span><div class="val">${pessoas}</div><span class="det">Nos grupos ativos</span></div>
       <div><span class="rot">Em dia</span><div class="val">${estados.filter((x) => x === 'em_dia').length}<small class="muted" style="font-size:16px"> de ${ativos.length}</small></div>
-        <span class="det">${estados.filter((x) => x === 'atrasado').length} atrasado(s), ${estados.filter((x) => x === 'perto').length} perto do prazo</span></div>
+        <span class="det">${((a, p) => (a || p ? [a ? `${a} ${a === 1 ? 'atrasado' : 'atrasados'}` : '', p ? `${p} perto do prazo` : ''].filter(Boolean).join(', ') : 'Nenhum atrasado'))(estados.filter((x) => x === 'atrasado').length, estados.filter((x) => x === 'perto').length)}</span></div>
     </div>` : ''}
     ${semEquipe ? '<p class="msg aviso" style="margin-bottom:14px">Ainda não há ninguém no ministério Discipulado. Coloque os discipuladores em <a href="#/ministerios">Ministérios → Discipulado</a> para poder montar os grupos.</p>' : ''}
     ${ativos.length ? `<div class="disc-grupos">${ordenarPorUrgencia(ativos).map(cartaoGrupo).join('')}</div>`

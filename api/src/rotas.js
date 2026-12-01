@@ -947,7 +947,8 @@ const MAX_FALTAS_PASTORAL = 5;
 const SQL_DISPENSADO = (col) => `EXISTS (SELECT 1 FROM dbo.pastoral_dispensas dsp WHERE dsp.pessoa_id = ${col} AND (dsp.ate IS NULL OR dsp.ate >= CAST(GETDATE() AS DATE)))`;
 // Quantos Hypes (sextas com chamada) a pessoa não veio desde a última presença
 const SQL_HYPES_SEM_VIR = (col) => `(SELECT COUNT(*) FROM dbo.encontros e2 WHERE EXISTS (SELECT 1 FROM dbo.presencas x WHERE x.encontro_id = e2.id)
-      AND e2.data > ISNULL((SELECT MAX(e.data) FROM dbo.presencas pr3 JOIN dbo.encontros e ON e.id = pr3.encontro_id WHERE pr3.pessoa_id = ${col} AND pr3.presente = 1), '19000101')
+      AND e2.data > ISNULL((SELECT MAX(e.data) FROM dbo.presencas pr3 JOIN dbo.encontros e ON e.id = pr3.encontro_id WHERE pr3.pessoa_id = ${col} AND pr3.presente = 1),
+                        (SELECT DATEADD(DAY, -1, pc.data_cadastro) FROM dbo.pessoas pc WHERE pc.id = ${col}))   -- nunca veio: conta desde o cadastro
       AND e2.data <= CAST(GETDATE() AS DATE))`;
 async function calcularAlertas() {
   const rows = await query(`
@@ -1032,7 +1033,7 @@ const SQL_CASO = `
   CONVERT(VARCHAR(30), f.dt_atualizacao, 126) AS foto_v,
   (SELECT MAX(e.data) FROM dbo.presencas pr2 JOIN dbo.encontros e ON e.id = pr2.encontro_id WHERE pr2.pessoa_id = p.id AND pr2.presente = 1) AS ultima_presenca,
   (SELECT COUNT(*) FROM dbo.encontros e2 WHERE EXISTS (SELECT 1 FROM dbo.presencas x WHERE x.encontro_id = e2.id)
-      AND e2.data > ISNULL((SELECT MAX(e.data) FROM dbo.presencas pr3 JOIN dbo.encontros e ON e.id = pr3.encontro_id WHERE pr3.pessoa_id = p.id AND pr3.presente = 1), '19000101')
+      AND e2.data > ISNULL((SELECT MAX(e.data) FROM dbo.presencas pr3 JOIN dbo.encontros e ON e.id = pr3.encontro_id WHERE pr3.pessoa_id = p.id AND pr3.presente = 1), DATEADD(DAY, -1, p.data_cadastro))
       AND e2.data <= CAST(GETDATE() AS DATE)) AS hypes_sem_vir,
   (SELECT MAX(r.dt_criacao) FROM dbo.pastoral_registros r WHERE r.caso_id = c.id AND ISNULL(r.autor_nome, '') <> N'Sistema') AS ultimo_registro,
   (SELECT COUNT(*) FROM dbo.pastoral_registros r WHERE r.caso_id = c.id AND ISNULL(r.autor_nome, '') <> N'Sistema') AS contatos,
