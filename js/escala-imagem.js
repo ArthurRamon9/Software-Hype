@@ -38,6 +38,7 @@ function retangulo(ctx, x, y, w, h, r) {
 // Texto em Anton inclinado (o canvas não inclina sozinho)
 function titulo(ctx, t, x, y, tam, cor, sombra) {
   ctx.save(); ctx.translate(x, y); ctx.transform(1, 0, INCLINA, 1, 0, 0); fonte(ctx, 400, tam, 'Anton');
+  if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(tam * 0.03)}px`;   // Anton é apertada: um respiro entre as letras
   if (sombra) { ctx.fillStyle = sombra; ctx.fillText(t, 4, 4); }
   ctx.fillStyle = cor; ctx.fillText(t, 0, 0); ctx.restore();
 }
@@ -48,17 +49,15 @@ function carregarImagem(src) {
 
 // Um cartão de sexta. Com desenhar = false só mede a altura.
 function cartao(ctx, s, x, y, w, cor, grande, desenhar) {
-  const tamNome = grande ? 40 : 31, alt = grande ? 54 : 43, pad = grande ? 34 : 28;
+  const tamNome = grande ? 40 : 31, alt = grande ? 62 : 50, pad = grande ? 34 : 28;
   let h = pad + (grande ? 62 : 52) + 14;
   const linhas = [];
   s.blocos.forEach((b, i) => {
-    if (i) h += 14;
+    if (i) h += 22;
     if (b.rot) { linhas.push({ tipo: 'rot', t: b.rot.toUpperCase(), y: h }); h += grande ? 40 : 34; }
-    const nomes = b.nomes.length ? b.nomes : [];
-    nomes.forEach((n) => { linhas.push({ tipo: 'nome', t: n, y: h }); h += alt; });
-    const faltam = Math.max(0, (b.vagas || 0) - nomes.length);
-    if (faltam) { linhas.push({ tipo: 'vaga', t: faltam === 1 ? '1 vaga em aberto' : `${faltam} vagas em aberto`, y: h }); h += alt; }
-    if (!nomes.length && !faltam) { linhas.push({ tipo: 'vaga', t: 'A definir', y: h }); h += alt; }
+    // Só quem está escalado: quantas pessoas servem em cada sexta é o líder que decide (sem "vaga em aberto")
+    b.nomes.forEach((n) => { linhas.push({ tipo: 'nome', t: n, y: h }); h += alt; });
+    if (!b.nomes.length) { linhas.push({ tipo: 'vaga', t: 'A definir', y: h }); h += alt; }
   });
   h += pad - 10;
   if (!desenhar) return h;
@@ -84,13 +83,15 @@ function cartao(ctx, s, x, y, w, cor, grande, desenhar) {
     const ly = y + l.y;
     if (l.tipo === 'rot') {
       fonte(ctx, 800, grande ? 21 : 18); ctx.fillStyle = cor;
-      if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '3px';
       ctx.fillText(caber(ctx, l.t, w - pad * 2), x + pad, ly + (grande ? 28 : 24));
       if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     } else if (l.tipo === 'nome') {
       ctx.fillStyle = cor; ctx.beginPath(); ctx.arc(x + pad + 6, ly + alt / 2 + 1, 5, 0, Math.PI * 2); ctx.fill();
       fonte(ctx, 600, tamNome); ctx.fillStyle = TEXTO;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0.6px';
       ctx.fillText(caber(ctx, l.t, w - pad * 2 - 26), x + pad + 24, ly + alt / 2 + tamNome * 0.36);
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     } else {
       ctx.strokeStyle = APAGADO; ctx.lineWidth = 2; ctx.setLineDash([3, 4]);
       ctx.beginPath(); ctx.arc(x + pad + 6, ly + alt / 2 + 1, 5, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
@@ -136,8 +137,11 @@ export async function desenharEscala(escala) {
   let tam = 104; fonte(ctx, 400, tam, 'Anton');
   const nome = escala.ministerio.toUpperCase();
   const maxNome = W - PAD * 2 - (logo ? 130 : 0);
-  while (tam > 56 && ctx.measureText(nome).width > maxNome) { tam -= 4; fonte(ctx, 400, tam, 'Anton'); }
+  const espaco = () => { if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(tam * 0.03)}px`; };
+  espaco();
+  while (tam > 56 && ctx.measureText(nome).width > maxNome) { tam -= 4; fonte(ctx, 400, tam, 'Anton'); espaco(); }
   titulo(ctx, caber(ctx, nome, maxNome), PAD + 10, PAD + 40 + tam * 0.98, tam, TEXTO, cor);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   fonte(ctx, 600, 34); ctx.fillStyle = cor;
   ctx.fillText(escala.subtitulo, PAD, topo - 52);
   if (logo) { const lh = 120, lw = lh * (logo.width / logo.height || 0.75); ctx.drawImage(logo, W - PAD - lw, PAD - 4, lw, lh); }

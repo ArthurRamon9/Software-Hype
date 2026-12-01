@@ -96,11 +96,12 @@ export async function render(conteudo) {
     const part = i.engajamento ? ` part e-${i.engajamento}` : '';
     return `<li class="${o.length ? 'conf' : ''} ${i.pessoa_id === eu ? 'eu' : ''}${part}" title="${esc(i.nome)}${part ? ` · ${ENG[i.engajamento].rot}` : ''}${o.length ? ` · também na ${esc(o.join(' e '))} nesta sexta` : ''}">${part ? '<i class="bolinha"></i>' : ''}<span>${esc(i.nome)}</span>${o.length ? icon('alerta') : ''}</li>`;
   };
-  // Função com quantidade (ex.: Entrada 3): mostra as vagas, preenchidas ou não
+  // Função com quantidade (ex.: Entrada 3): quem monta vê as vagas que faltam; os outros só veem quem está escalado
+  // (quantos servem em cada sexta é o líder que decide: não aparece "vaga" para a equipe)
   const celula = (data, b) => {
     const l = naCelula(data, b.f);
     const passou = data < isoLocal(new Date());
-    const faltam = b.vagas ? Math.max(0, b.vagas - l.length) : 0;
+    const faltam = pode && b.vagas ? Math.max(0, b.vagas - l.length) : 0;
     const vazias = Array.from({ length: faltam }, () => `<li class="vaga">${passou ? '—' : 'Vaga'}</li>`).join('');
     return `<div class="cel-esc ${pode ? 'editavel' : ''}" ${pode ? `data-data="${data}" role="button" tabindex="-1" title="Montar a sexta ${diaMes(data)}"` : ''}>
       ${l.length || vazias ? `<ul>${l.map((i) => nome(i, data)).join('')}${vazias}</ul>` : `<span class="vazio-f">${passou ? '—' : 'A definir'}</span>`}
@@ -321,7 +322,13 @@ function copiarOuLimpar({ m, sextas, naCelula, recarregar }) {
 
 function montarEscala({ m, blocos, naCelula, prox }, datas) {
   return datas.map((s) => ({ iso: s, data: dd(s), prox: s === prox,
-    blocos: blocos.map((b) => ({ rot: b.rot, vagas: b.vagas || 0, nomes: naCelula(s, b.f).map((i) => curto(i.nome)) })) }));
+    blocos: blocos.map((b) => ({ rot: b.rot, nomes: naCelula(s, b.f).map((i) => curto(i.nome)), pessoas: naCelula(s, b.f) })) }));
+}
+// Telefone do cadastro no jeito que o WhatsApp entende para marcar (@5511987654321); sem telefone = null
+function foneWhats(tel) {
+  let d = String(tel || '').replace(/\D/g, '');
+  if (d.length === 10 || d.length === 11) d = `55${d}`;
+  return d.length >= 12 && d.length <= 13 ? d : null;
 }
 function enviarParaGrupo(ctx) {
   const { m, sextas, prox } = ctx;
@@ -329,6 +336,8 @@ function enviarParaGrupo(ctx) {
   let escolha = sextas.includes(prox) ? prox : 'mes';
   let arquivo = null, geracao = 0;
   const podeCompartilhar = (f) => { try { return !!navigator.canShare?.({ files: [f] }); } catch { return false; } };
+  // O telefone só chega para quem monta a escala (a API não manda para os outros)
+  const temFone = sextas.some((s) => ctx.naCelula(s, null).some((i) => i.telefone !== undefined));
   janela({
     titulo: 'Enviar para o grupo',
     larga: true,
@@ -336,13 +345,21 @@ function enviarParaGrupo(ctx) {
     corpo: `<div class="enviar-escala">
       <div class="abas" id="ee-qual"><button data-q="mes" class="${escolha === 'mes' ? 'ativo' : ''}">Mês</button>${sextas.map((s) => `<button data-q="${s}" class="${escolha === s ? 'ativo' : ''}" title="Só a sexta ${dd(s)}">${dd(s)}</button>`).join('')}</div>
       <div class="ee-previa" id="ee-previa"><div class="boot"><span class="spin"></span></div></div>
+      <div class="ee-texto">
+        <label class="ee-check"><input type="checkbox" id="ee-com-texto" checked> Mandar com o texto pronto</label>
+        <div id="ee-texto-campos">
+          ${temFone ? '<label class="ee-check"><input type="checkbox" id="ee-marcar"> Marcar as pessoas no grupo (@)</label>' : ''}
+          <textarea class="input" id="ee-msg" rows="9" aria-label="Texto da mensagem"></textarea>
+          <p class="hint" id="ee-marcar-dica" hidden>Quem tem WhatsApp no cadastro vai com o número depois do @: o WhatsApp marca a pessoa quando o número está no grupo. Quem não tem fica só com o @: é só tocar nele e escolher a pessoa.</p>
+        </div>
+      </div>
       <div class="ee-acoes">
         <button class="btn primary" id="ee-compartilhar">${icon('whats')} Mandar no WhatsApp</button>
         <button class="btn" id="ee-baixar">Baixar imagem</button>
       </div>
       <div class="ee-passos" id="ee-passos" hidden>
         <b>No WhatsApp que abriu:</b>
-        <ol><li>Escolha o grupo: a escala já vai escrita</li><li id="ee-img">Quer a imagem junto? Ela já está copiada: na conversa, aperte <kbd>Ctrl</kbd> + <kbd>V</kbd></li></ol>
+        <ol><li id="ee-passo1">Escolha o grupo: a escala já vai escrita</li><li id="ee-img">Quer a imagem junto? Ela já está copiada: na conversa, aperte <kbd>Ctrl</kbd> + <kbd>V</kbd></li></ol>
         <span class="muted small" id="ee-app"></span>
       </div>
       <p class="hint" id="ee-dica"></p>
@@ -364,23 +381,36 @@ function enviarParaGrupo(ctx) {
         previa.innerHTML = `<img src="${url}" alt="Imagem da escala ${esc(m.nome)}">`;
         previa.querySelector('img').addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
         j.querySelector('#ee-dica').textContent = celular && podeCompartilhar(arquivo)
-          ? 'Escolha o WhatsApp e depois o grupo: a imagem e os nomes já vão juntos.'
-          : 'O WhatsApp abre com a escala já escrita: é só escolher o grupo e enviar.';
+          ? 'Escolha o WhatsApp e depois o grupo: a imagem e o texto abaixo vão juntos.'
+          : 'O WhatsApp abre com o texto abaixo já escrito: é só escolher o grupo e enviar.';
       };
       j.querySelector('#ee-qual').addEventListener('click', (e) => {
         const b = e.target.closest('button[data-q]'); if (!b || b.dataset.q === escolha) return;
-        escolha = b.dataset.q; previa.classList.add('gerando'); gerar().catch(avisoErro).finally(() => previa.classList.remove('gerando'));
+        escolha = b.dataset.q; pintarTexto(); previa.classList.add('gerando'); gerar().catch(avisoErro).finally(() => previa.classList.remove('gerando'));
       });
-      // Texto com quem serve (vai escrito na mensagem do WhatsApp)
-      const texto = () => {
+      // Texto pronto (vai escrito na mensagem do WhatsApp): dá para mexer antes de mandar
+      const campoMsg = j.querySelector('#ee-msg');
+      const comTexto = () => j.querySelector('#ee-com-texto').checked;
+      const marcar = () => !!j.querySelector('#ee-marcar')?.checked;
+      const montarTexto = () => {
         const datas = escolha === 'mes' ? sextas : [escolha];
-        return [`*Escala ${m.nome}* · ${escolha === 'mes' ? nomeMes(mes) : `Sexta ${dd(escolha)}`}`, ...montarEscala(ctx, datas).flatMap((sx) => [
-          ...(datas.length > 1 ? ['', `*Sexta ${sx.data}*`] : ['']),
-          ...sx.blocos.filter((b) => b.nomes.length).map((b) => `${b.rot ? `${b.rot}: ` : ''}${b.nomes.join(', ')}`),
-        ])].join('\n');
+        const quem = (i) => { const n = curto(i.nome); if (!marcar()) return n; const f = foneWhats(i.telefone); return f ? `${n} @${f}` : `${n} @`; };
+        const abertura = escolha === 'mes'
+          ? `Oi, equipe ${m.nome}! Segue a escala de ${nomeMes(mes).replace(/ de \d{4}$/, '').toLowerCase()}. Confiram os seus dias e, se não puderem, avisem o líder com antecedência.`
+          : `Oi, equipe ${m.nome}! Segue a escala da sexta ${dd(escolha)}. Se não puderem, avisem o líder com antecedência.`;
+        return [abertura, ...montarEscala(ctx, datas).flatMap((sx) => {
+          const blocos = sx.blocos.filter((b) => b.pessoas.length);
+          if (!blocos.length) return [];
+          return ['', `*Sexta ${sx.data}*`, ...blocos.flatMap((b) => (b.rot ? [`_${b.rot}_`, ...b.pessoas.map((i) => `• ${quem(i)}`)] : b.pessoas.map((i) => `• ${quem(i)}`)))];
+        })].join('\n');
       };
+      const pintarTexto = () => { campoMsg.value = montarTexto(); };
+      const texto = () => (comTexto() ? campoMsg.value.trim() : '');
+      j.querySelector('#ee-com-texto').addEventListener('change', () => { j.querySelector('#ee-texto-campos').hidden = !comTexto(); });
+      j.querySelector('#ee-marcar')?.addEventListener('change', () => { j.querySelector('#ee-marcar-dica').hidden = !marcar(); pintarTexto(); });
+      pintarTexto();
       const compartilhar = async () => {
-        try { await navigator.share({ files: [arquivo], text: texto() }); }
+        try { await navigator.share(texto() ? { files: [arquivo], text: texto() } : { files: [arquivo] }); }
         catch (e) {
           if (e?.name === 'AbortError') return;
           try { await navigator.share({ files: [arquivo] }); } catch (e2) { if (e2?.name !== 'AbortError') avisoErro(e2); }
@@ -396,6 +426,7 @@ function enviarParaGrupo(ctx) {
         try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': arquivo })]); copiou = true; } catch {}
         abrirWhatsApp(texto());
         const passos = j.querySelector('#ee-passos');
+        passos.querySelector('#ee-passo1').textContent = texto() ? 'Escolha o grupo: o texto já vai escrito' : 'Escolha o grupo';
         passos.querySelector('#ee-img').hidden = !copiou;
         passos.hidden = false;
         passos.scrollIntoView({ block: 'nearest', behavior: 'smooth' });

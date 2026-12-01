@@ -1074,13 +1074,19 @@ a.pasta:hover .pasta-seta { color: var(--c, var(--accent)); transform: translate
 /* Enviar a escala para o grupo (imagem + texto) */
 .enviar-escala { display: grid; gap: 14px; }
 .enviar-escala .abas { max-width: 100%; overflow-x: auto; justify-self: start; }
-.ee-previa { display: grid; place-items: center; min-height: 260px; max-height: 58vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--sunken); padding: 12px; transition: opacity .15s; }
+.ee-previa { display: grid; place-items: center; min-height: 260px; max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--sunken); padding: 12px; transition: opacity .15s; }
 .ee-previa.gerando { opacity: .5; }
 .ee-previa img { display: block; width: 100%; max-width: 520px; height: auto; border-radius: 8px; }
 .ee-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .enviar-escala .hint { margin: -4px 0 0; }
 @media (max-width: 520px) { .ee-acoes .btn { flex: 1 1 calc(50% - 4px); justify-content: center; } .ee-previa { max-height: 50vh; } }
 .ee-acoes .btn[hidden] { display: none; }
+.ee-texto { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.ee-texto #ee-texto-campos { display: grid; gap: 8px; }
+.ee-texto #ee-texto-campos[hidden] { display: none; }
+.ee-texto textarea { font-size: 14px; line-height: 1.45; resize: vertical; min-height: 150px; }
+.ee-check { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ee-check input { width: 17px; height: 17px; accent-color: var(--accent); }
 .fc-linha { display: grid; grid-template-columns: minmax(0, 1fr) 38px; gap: 8px; align-items: center; }
 .janela:focus { outline: none; }
 /* Calendário: o título abre a escolha do ano e do mês */
