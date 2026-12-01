@@ -111,7 +111,7 @@ export async function render(conteudo) {
 async function semana(rel, encontros) {
   const i = encontros.findIndex((e) => e.id === estado.encontro);
   const enc = encontros[i];
-  if (!enc) { rel.innerHTML = '<div class="painel vazio">Nenhuma chamada salva ainda.</div>'; return null; }
+  if (!enc) { rel.innerHTML = `<div class="painel vazio"><b>Nenhuma chamada salva ainda</b>Os relatórios de presença aparecem aqui depois da primeira chamada.${pode('presenca.marcar') ? '<br><a class="btn" href="#/presenca">Fazer a chamada</a>' : ''}</div>`; return null; }
   const ant = encontros[i + 1];
   const { presencas } = await periodo(enc.data, enc.data);
   const r = presencas.sort((a, b) => a.nome.localeCompare(b.nome));

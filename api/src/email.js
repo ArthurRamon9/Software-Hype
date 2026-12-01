@@ -96,7 +96,7 @@ async function emailConvites(reuniao, convidados, { cancelar = false } = {}) {
       titulo: cancelar ? 'Reunião cancelada' : `Reunião: ${esc(reuniao.ministerio)}`,
       paragrafos: [`Olá, ${esc(c.nome.split(' ')[0])}.`,
         cancelar ? `A reunião <b>${esc(reuniao.titulo)}</b> de ${esc(quando)} foi cancelada.`
-          : `Você foi convidado(a) para <b>${esc(reuniao.titulo)}</b>, ${esc(quando)}${reuniao.local ? `, em ${esc(reuniao.local)}` : ''}.`,
+          : `Você tem um convite para <b>${esc(reuniao.titulo)}</b>, ${esc(quando)}${reuniao.local ? `, em ${esc(reuniao.local)}` : ''}.`,
         reuniao.descricao && !cancelar ? esc(reuniao.descricao) : null].filter(Boolean),
       rodape: cancelar ? null : 'O convite já vai para a sua agenda. Use Sim, Não ou Talvez para responder.',
     }),

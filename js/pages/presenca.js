@@ -207,7 +207,7 @@ async function desenhar(conteudo, manter = {}) {
             const r = await api('POST', '/pessoas', { nome, tipo: 'novo_visitante', telefone: j.querySelector('#vt').value, data_nascimento: j.querySelector('#vd').value || null, como_conheceu: j.querySelector('#vc').value, data_cadastro: dataSel });
             lista = [...lista, { id: r.id, nome, tipo: 'novo_visitante', cd_status: 1, data_cadastro: dataSel }].sort((a, b) => a.nome.localeCompare(b.nome));
             marcar(r.id, true); alterou(); fechar(); pintar();
-            aviso(`${nome.split(' ')[0]} cadastrado(a). Não esqueça de salvar a chamada.`);
+            aviso(`Cadastro de ${nome.split(' ')[0]} feito e marcado presente. Não esqueça de salvar a chamada.`);
           } catch (err) { avisoErro(err); }
         });
       });

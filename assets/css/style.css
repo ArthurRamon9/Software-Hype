@@ -324,6 +324,7 @@ table.tabela { width: 100%; border-collapse: collapse; }
 .chamada > div { display: flex; align-items: center; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--line); transition: background .12s; }
 .chamada > div.marcado-p { background: #f6fcf8; }
 .chamada > div.marcado-f { background: #fdf7f6; }
+.chamada > div.vazio { display: block; }
 .chamada > div:last-child { border-bottom: 0; }
 .chamada .nome { flex: 1; min-width: 0; }
 .chamada .nome b { font-weight: 600; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
