@@ -402,8 +402,8 @@ function enviarParaGrupo(ctx) {
         const datas = escolha === 'mes' ? sextas : [escolha];
         const quem = (i) => `${curto(i.nome)}${marcar() ? ' @' : ''}`;
         const abertura = escolha === 'mes'
-          ? `Oi, equipe ${m.nome}! Segue a escala de ${nomeMes(mes).replace(/ de \d{4}$/, '').toLowerCase()}. Confiram os seus dias e, se não puderem, avisem o líder com antecedência.`
-          : `Oi, equipe ${m.nome}! Segue a escala da sexta ${dd(escolha)}. Se não puderem, avisem o líder com antecedência.`;
+          ? `Olá pessoal, tudo certo com vocês?\nSegue a escala de ${nomeMes(mes).replace(/ de \d{4}$/, '').toLowerCase()}. Confiram os seus dias e, se não puderem, me avisem com antecedência.`
+          : `Olá pessoal, tudo certo com vocês?\nSegue a escala da sexta ${dd(escolha)}. Se não puderem, me avisem com antecedência.`;   // quem manda é sempre o líder
         return [abertura, ...montarEscala(ctx, datas).flatMap((sx) => {
           const blocos = sx.blocos.filter((b) => b.pessoas.length);
           if (!blocos.length) return [];
