@@ -17,11 +17,12 @@ const FALTAS_ALERTA = Number(process.env.FALTAS_ALERTA || 2);
 // Tabela única de permissões das rotas de dados (as de login/acessos declaram na própria rota).
 const PERMISSAO_DA_ROTA = {
   'GET /ministerios':                 'aprovado',
-  'POST /ministerios':                'ministerios.editar',
-  'PUT /ministerios/:id':             'ministerios.editar',
+  // Ministérios: todos olham; cada líder edita só o seu (confere dentro); criar e apagar, só administrador
+  'POST /ministerios':                'acessos.gerenciar',
+  'PUT /ministerios/:id':             'aprovado',            // confere dentro: líder deste ministério ou administrador
   'DELETE /ministerios/:id':          'acessos.gerenciar',   // apagar ministério: só administrador
-  'GET /ministerios/:id/pessoas':     'ministerios.editar',
-  'PUT /ministerios/:id/pessoas':     'ministerios.editar',
+  'GET /ministerios/:id/pessoas':     'aprovado',            // quem não edita recebe só quem está no ministério
+  'PUT /ministerios/:id/pessoas':     'aprovado',            // confere dentro: líder deste ministério ou administrador
   'GET /pessoas':                     'pessoas.ver',
   'GET /pessoas/:id':                 'pessoas.ver',
   'POST /pessoas':                    ['pessoas.editar', 'presenca.marcar'],  // quem faz chamada cadastra visitante novo
@@ -467,7 +468,8 @@ rota('GET', '/ministerios', async ({ usuario }) => (await query(`
            WHERE pm.ministerio_id = m.id AND p.cd_status = 1 AND pm.lider = 1) AS lideres
   FROM dbo.ministerios m ORDER BY m.nome`))
   // a pasta do Drive do ministério só vai para quem pode ver os documentos dele (todo mundo vê a lista de ministérios)
-  .map((m) => (pode(usuario, 'ministerios.editar') || veTodosDocumentos(usuario) || meusMinisterios(usuario).includes(m.id) ? m : { ...m, drive_url: null })));
+  // pode_editar: só o líder daquele ministério ou um administrador
+  .map((m) => ({ ...(lideraMinisterio(usuario, m.id) || veTodosDocumentos(usuario) || meusMinisterios(usuario).includes(m.id) ? m : { ...m, drive_url: null }), pode_editar: lideraMinisterio(usuario, m.id) })));
 
 function dadosMinisterio(b) {
   const nome = txt(b.nome, 80);
@@ -483,8 +485,15 @@ rota('POST', '/ministerios', async ({ body, usuario, ip }) => {
   return { id: m.id };
 });
 rota('PUT', '/ministerios/:id', async ({ params, body, usuario, ip }) => {
-  const d = dadosMinisterio(body);
-  try { await query('UPDATE dbo.ministerios SET nome=@nome, descricao=@descricao, cor=@cor, cd_status=@status, drive_url = CASE WHEN @mudaDrive = 1 THEN @drive ELSE drive_url END WHERE id=@id', { ...d, id: int(params.id), mudaDrive: body.drive_url === undefined ? 0 : 1, drive: linkDrive(body.drive_url, true) }); }
+  const id = int(params.id);
+  precisaLiderar(usuario, id);
+  // O líder muda descrição, cor, pasta e pessoas do seu ministério. Nome e ativo/inativo só o administrador:
+  // várias partes do site acham o ministério pelo nome (Pastoral, Integração, Discipulado, Líderes de equipe).
+  const admin = ehGestor(usuario);
+  const d = dadosMinisterio(admin ? body : { ...body, nome: body.nome || 'x' });
+  try { await query(`UPDATE dbo.ministerios SET nome = CASE WHEN @admin = 1 THEN @nome ELSE nome END, descricao=@descricao, cor=@cor,
+      cd_status = CASE WHEN @admin = 1 THEN @status ELSE cd_status END, drive_url = CASE WHEN @mudaDrive = 1 THEN @drive ELSE drive_url END WHERE id=@id`,
+    { ...d, id, admin: admin ? 1 : 0, mudaDrive: body.drive_url === undefined ? 0 : 1, drive: linkDrive(body.drive_url, true) }); }
   catch (e) { if (e.number === 2627) throw new HttpError(409, 'Já existe um ministério com esse nome.'); throw e; }
   await seg.registrar('ministerio_salvo', { usuario, ip, detalhe: d.nome });
   return { ok: true };
@@ -495,12 +504,19 @@ rota('DELETE', '/ministerios/:id', async ({ params, usuario, ip }) => {
   return { ok: true };
 });
 // Pessoas do ministério: lista de pessoas ativas (para escolher) marcando quem já participa
-rota('GET', '/ministerios/:id/pessoas', async ({ params }) => query(`
+// Quem edita (líder dele ou administrador; 0 = ministério novo, só administrador) recebe o cadastro todo para escolher;
+// os outros só olham: recebem só quem está no ministério.
+rota('GET', '/ministerios/:id/pessoas', async ({ params, usuario }) => {
+  const id = params.id === '0' ? 0 : int(params.id);
+  const edita = id === 0 ? ehGestor(usuario) : lideraMinisterio(usuario, id);
+  return query(`
   SELECT p.id, p.nome, p.referencia, CASE WHEN pm.pessoa_id IS NULL THEN 0 ELSE 1 END AS membro, ISNULL(pm.lider, 0) AS lider
   FROM dbo.pessoas p LEFT JOIN dbo.pessoa_ministerio pm ON pm.pessoa_id = p.id AND pm.ministerio_id = @id
-  WHERE p.cd_status = 1 ORDER BY p.nome`, { id: params.id === '0' ? 0 : int(params.id) }));   // 0 = ministério novo
+  WHERE p.cd_status = 1 AND (@edita = 1 OR pm.pessoa_id IS NOT NULL) ORDER BY p.nome`, { id, edita: edita ? 1 : 0 });
+});
 rota('PUT', '/ministerios/:id/pessoas', async ({ params, body, usuario, ip }) => {
   const id = int(params.id);
+  precisaLiderar(usuario, id);   // líder deste ministério ou administrador: ninguém se coloca como líder de outro
   const pessoas = (Array.isArray(body.pessoas) ? body.pessoas : []).map(Number).filter(Number.isInteger).slice(0, 2000);
   const lideres = (Array.isArray(body.lideres) ? body.lideres : []).map(Number).filter((x) => pessoas.includes(x));
   // o ministério e quem liderava antes (para tirar de "Líderes de equipe" se não lidera mais nada), numa ida só

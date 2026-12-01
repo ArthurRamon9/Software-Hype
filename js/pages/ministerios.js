@@ -12,18 +12,19 @@ const CORES = ['#f0561d', '#e0a020', '#c9b70c', '#7cb518', '#1f8a57', '#2a9d8f',
 const ordem = { col: 'nome', dir: 1 };
 
 export async function render(conteudo) {
+  const admin = pode('acessos.gerenciar');   // só os administradores do sistema mexem em qualquer ministério
   const bruto = await api('GET', '/ministerios');
   const lista = [...bruto].sort((a, b) => (ordem.col === 'pessoas' ? (a.pessoas - b.pessoas) || a.nome.localeCompare(b.nome) : a.nome.localeCompare(b.nome)) * ordem.dir);
   const seta = (c) => (ordem.col === c ? `<span class="seta-ordem">${ordem.dir > 0 ? '↑' : '↓'}</span>` : '');
   conteudo.innerHTML = `
-    <div class="cabecalho"><div><h1>Ministérios</h1><p class="sub">${pode('ministerios.editar') ? 'Onde cada jovem serve. Isto é só informação: o que cada um pode fazer no sistema fica em Acessos → Grupos.' : 'Onde cada jovem serve e quem lidera cada ministério.'}</p></div><div class="acoes">${pode('ministerios.editar') ? '<button class="btn primary" id="novo">Novo ministério</button>' : ''}</div></div>
+    <div class="cabecalho"><div><h1>Ministérios</h1><p class="sub">${admin ? 'Onde cada jovem serve. Isto é só informação: o que cada um pode fazer no sistema fica em Acessos → Grupos.' : bruto.some((m) => m.pode_editar) ? 'Onde cada jovem serve. Você edita os ministérios que lidera; os outros ficam só para ver.' : 'Onde cada jovem serve e quem lidera cada ministério. Toque em um para ver as pessoas.'}</p></div><div class="acoes">${admin ? '<button class="btn primary" id="novo">Novo ministério</button>' : ''}</div></div>
     <div class="painel"><div class="tabela-wrap"><table class="tabela">
       <thead><tr><th><button class="th-ordem" data-ordem="nome">Nome${seta('nome')}</button></th><th class="some-mobile">Líder e descrição</th><th class="dir"><button class="th-ordem" data-ordem="pessoas">Pessoas${seta('pessoas')}</button></th><th></th></tr></thead>
-      <tbody>${lista.map((m) => `<tr class="${m.cd_status ? '' : 'inativo'} ${pode('ministerios.editar') ? 'clicavel' : ''}" data-linha="${m.id}">
+      <tbody>${lista.map((m) => `<tr class="${m.cd_status ? '' : 'inativo'} clicavel" data-linha="${m.id}">
         <td><span class="ponto" style="background:${esc(m.cor)};margin-right:8px"></span>${esc(m.nome)}${m.cd_status ? '' : ' <span class="tag">Inativo</span>'}</td>
         <td class="some-mobile muted">${[m.lideres ? `Líder: ${esc(m.lideres)}` : '', esc(m.descricao || '')].filter(Boolean).join(' · ') || '—'}</td>
         <td class="dir num">${m.pessoas && pode('pessoas.ver') ? `<button class="link-btn" data-ver="${m.id}" title="Ver essas pessoas">${m.pessoas}</button>` : `<span class="${m.pessoas ? '' : 'muted'}">${m.pessoas || 0}</span>`}</td>
-        <td class="dir">${pode('ministerios.editar') ? `<button class="link-btn" data-editar="${m.id}">Editar</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhum ministério.</td></tr>'}</tbody>
+        <td class="dir"><button class="link-btn" data-editar="${m.id}">${m.pode_editar ? 'Editar' : 'Ver'}</button></td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Nenhum ministério.</td></tr>'}</tbody>
     </table></div></div>`;
 
   const editar = async (m = { nome: '', descricao: '', cor: CORES[0], cd_status: 1 }) => {
@@ -39,7 +40,7 @@ export async function render(conteudo) {
     janela({
       titulo: m.id ? 'Editar ministério' : 'Novo ministério',
       corpo: `<form id="fm" style="display:grid;gap:14px">
-        <div class="field"><label for="mn">Nome *</label><input class="input" id="mn" value="${esc(m.nome)}" required></div>
+        <div class="field"><label for="mn">Nome *</label><input class="input" id="mn" value="${esc(m.nome)}" required ${admin ? '' : 'disabled'}>${admin ? '' : '<span class="hint">Só um administrador do sistema muda o nome.</span>'}</div>
         <div class="field"><label for="md">Descrição</label><input class="input" id="md" value="${esc(m.descricao || '')}"></div>
         <div class="field"><label for="mdrive">Pasta no Google Drive</label><input class="input" id="mdrive" value="${esc(m.drive_url || '')}" placeholder="Cole o link da pasta (Compartilhar → Copiar link)">
           <span class="hint">Aparece em Documentos para quem é do ministério. Os arquivos continuam no Drive.</span></div>
@@ -50,9 +51,9 @@ export async function render(conteudo) {
           <div class="escolhidas" id="mesc"><span class="hint">Carregando as pessoas…</span></div>
           <input class="input" id="mb" type="search" placeholder="Digite um nome para acrescentar" autocomplete="off" style="margin-top:8px">
           <div class="sugestoes" id="msug"></div></div>
-        ${m.id ? `<label class="check"><input type="checkbox" id="ma" ${m.cd_status ? 'checked' : ''}>Ativo</label>` : ''}
+        ${m.id && admin ? `<label class="check"><input type="checkbox" id="ma" ${m.cd_status ? 'checked' : ''}>Ativo</label>` : ''}
         <div class="janela-acoes" style="justify-content:space-between">
-          ${m.id && pode('acessos.gerenciar') ? '<button type="button" class="link-btn danger" id="del">Excluir</button>' : '<span></span>'}
+          ${m.id && admin ? '<button type="button" class="link-btn danger" id="del">Excluir</button>' : '<span></span>'}
           <div style="display:flex;gap:8px"><button type="button" class="btn" data-fechar>Cancelar</button><button class="btn primary">Salvar</button></div></div></form>`,
       aoAbrir: (j, fechar) => {
         const busca = j.querySelector('#mb');
@@ -86,7 +87,7 @@ export async function render(conteudo) {
         if (!m.id) j.querySelector('#mn').focus();
         j.querySelector('#fm').addEventListener('submit', async (e) => {
           e.preventDefault();
-          const corpo = { nome: j.querySelector('#mn').value, descricao: j.querySelector('#md').value, drive_url: j.querySelector('#mdrive').value, cor: j.querySelector('input[name=cor]:checked')?.value || CORES[0], cd_status: m.id ? (j.querySelector('#ma').checked ? 1 : 0) : 1 };
+          const corpo = { nome: j.querySelector('#mn').value, descricao: j.querySelector('#md').value, drive_url: j.querySelector('#mdrive').value, cor: j.querySelector('input[name=cor]:checked')?.value || CORES[0], cd_status: m.id && admin ? (j.querySelector('#ma').checked ? 1 : 0) : m.cd_status ?? 1 };
           await ocupado(e.submitter, async () => {
             try {
               const r = await api(m.id ? 'PUT' : 'POST', m.id ? `/ministerios/${m.id}` : '/ministerios', corpo);
@@ -105,12 +106,36 @@ export async function render(conteudo) {
     });
   };
 
+
+  // Quem não lidera o ministério só olha: descrição, pasta (se puder ver), líderes e pessoas
+  const ver = (m) => {
+    janela({
+      titulo: m.nome,
+      corpo: `<div style="display:grid;gap:14px">
+        <div class="field"><span class="label">Descrição</span><div>${esc(m.descricao || '') || '<span class="muted">Sem descrição.</span>'}</div></div>
+        ${m.drive_url ? `<div class="field"><span class="label">Pasta no Google Drive</span><a href="${esc(m.drive_url)}" target="_blank" rel="noopener">Abrir a pasta</a></div>` : ''}
+        <div class="field"><span class="label">Pessoas no ministério <span class="muted small" id="mqtd"></span></span>
+          <div class="escolhidas" id="mesc"><span class="hint">Carregando as pessoas…</span></div></div>
+        <span class="hint">Só o líder deste ministério ou um administrador do sistema faz mudanças aqui.</span>
+        <div class="janela-acoes"><button type="button" class="btn" data-fechar>Fechar</button></div></div>`,
+      aoAbrir: (j) => {
+        api('GET', `/ministerios/${m.id}/pessoas`).then((t) => {
+          const lista = t.filter((p) => p.membro).sort((a, b) => (b.lider - a.lider) || a.nome.localeCompare(b.nome));
+          j.querySelector('#mqtd').textContent = lista.length ? `(${lista.length})` : '';
+          j.querySelector('#mesc').innerHTML = lista.map((p) => `<span class="chip-pessoa ${p.lider ? 'lider' : ''}">${esc(p.nome)}${p.lider ? ' <span class="tag">Líder</span>' : ''}</span>`).join('')
+            || '<span class="hint">Ninguém ainda.</span>';
+        }).catch((err) => { j.querySelector('#mesc').innerHTML = `<span class="hint">${esc(err.message)}</span>`; });
+      },
+    });
+  };
+  const abrir = (m) => (m.pode_editar ? editar(m) : ver(m));
+
   conteudo.querySelector('#novo')?.addEventListener('click', () => editar().catch(avisoErro));
-  conteudo.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); editar(lista.find((m) => m.id === Number(b.dataset.editar))).catch(avisoErro); }));
+  conteudo.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); Promise.resolve(abrir(lista.find((m) => m.id === Number(b.dataset.editar)))).catch(avisoErro); }));
   // Clicar na linha também abre; passar o mouse já começa a buscar as pessoas do ministério
-  if (pode('ministerios.editar')) conteudo.querySelectorAll('tr[data-linha]').forEach((tr) => {
+  conteudo.querySelectorAll('tr[data-linha]').forEach((tr) => {
     tr.addEventListener('pointerenter', () => preaquecer(`/ministerios/${tr.dataset.linha}/pessoas`), { once: true });
-    tr.addEventListener('click', (e) => { if (e.target.closest('[data-ver], [data-editar]')) return; editar(lista.find((m) => m.id === Number(tr.dataset.linha))).catch(avisoErro); });
+    tr.addEventListener('click', (e) => { if (e.target.closest('[data-ver], [data-editar]')) return; Promise.resolve(abrir(lista.find((m) => m.id === Number(tr.dataset.linha)))).catch(avisoErro); });
   });
   conteudo.querySelectorAll('[data-ordem]').forEach((b) => b.addEventListener('click', () => {
     if (ordem.col === b.dataset.ordem) ordem.dir *= -1; else { ordem.col = b.dataset.ordem; ordem.dir = b.dataset.ordem === 'pessoas' ? -1 : 1; }
