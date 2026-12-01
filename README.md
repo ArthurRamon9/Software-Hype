@@ -223,6 +223,9 @@ npm run dev
 ```
 Abra <http://localhost:4280>.
 
+## Cópia de segurança do banco
+Todo dia às 3h o GitHub copia os dados e guarda trancados com senha por 90 dias (`.github/workflows/backup.yml` + `scripts/backup.js`). Como configurar, baixar e voltar uma cópia: [BACKUP.md](BACKUP.md).
+
 ## Cuidados
 - **Créditos do Netlify (plano grátis: 300 por mês):** cada publicação do site gasta 15 créditos; o uso do dia a dia (acessos e a API) gasta pouco. Se acabar, o Netlify **pausa o site** até o próximo ciclo (não cobra nada). Por isso as mudanças são juntadas e publicadas de uma vez só (o trabalho fica no ramo `desenvolvimento` e só vai para o `main` quando for publicar).
 - **Backup:** o plano grátis não garante backup. De vez em quando, faça um backup pelo painel do MonsterASP ou baixe a planilha (.xlsx) pela tela Pessoas.

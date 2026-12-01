@@ -1,0 +1,67 @@
+# Cópia de segurança do banco, todo dia às 3h (Brasília). Grátis: GitHub Actions em repositório público.
+# O arquivo sai TRANCADO com senha (7-Zip, AES-256) antes de subir, porque o repositório é público.
+# Fica guardado 90 dias em Actions > Backup do banco > (execução) > Artifacts. Ver BACKUP.md.
+# © Arthur Ramon da Silva — Todos os direitos reservados.
+name: Backup do banco
+
+on:
+  schedule:
+    - cron: '0 6 * * *'   # 06:00 UTC = 03:00 em Brasília
+  workflow_dispatch:       # botão "Run workflow" para fazer uma cópia na hora
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-banco
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    # Só no repositório oficial (cópias do repositório não tentam rodar)
+    if: github.repository_owner == 'ArthurRamon9'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Conferir os segredos
+        env:
+          CS: ${{ secrets.BACKUP_SQL_CONNECTION_STRING }}
+          SENHA: ${{ secrets.BACKUP_SENHA }}
+        run: |
+          if [ -z "$CS" ]; then echo "::error::Falta o segredo BACKUP_SQL_CONNECTION_STRING (veja BACKUP.md)."; exit 1; fi
+          if [ ${#SENHA} -lt 16 ]; then echo "::error::O segredo BACKUP_SENHA precisa ter pelo menos 16 caracteres (veja BACKUP.md)."; exit 1; fi
+
+      - name: Copiar os dados
+        env:
+          SQL_CONNECTION_STRING: ${{ secrets.BACKUP_SQL_CONNECTION_STRING }}
+        run: node scripts/backup.js "$RUNNER_TEMP/copia"
+
+      - name: Trancar com senha
+        id: trancar
+        env:
+          BACKUP_SENHA: ${{ secrets.BACKUP_SENHA }}
+        run: |
+          command -v 7z > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq p7zip-full > /dev/null; }
+          nome="hype-backup-$(TZ=America/Sao_Paulo date +%Y-%m-%d_%Hh%M)"
+          cp BACKUP.md "$RUNNER_TEMP/copia/COMO-VOLTAR.md"
+          7z a -t7z -mhe=on -mx=7 -p"$BACKUP_SENHA" "$RUNNER_TEMP/$nome.7z" "$RUNNER_TEMP/copia/*" > /dev/null
+          rm -rf "$RUNNER_TEMP/copia"
+          echo "nome=$nome" >> "$GITHUB_OUTPUT"
+          echo "Cópia trancada: $(du -h "$RUNNER_TEMP/$nome.7z" | cut -f1)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.trancar.outputs.nome }}
+          path: ${{ runner.temp }}/${{ steps.trancar.outputs.nome }}.7z
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
