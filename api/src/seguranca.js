@@ -132,6 +132,16 @@ async function conferirLimite(email, ip) {
   }
 }
 
+// Criar conta: no máximo 30 contas novas por hora vindas do mesmo endereço (a igreja inteira no mesmo Wi-Fi cabe folgado).
+// Impede alguém de encher a lista de acessos e a caixa de e-mail dos administradores com contas falsas.
+const LIMITE_CONTAS_POR_IP = 30;
+async function conferirLimiteCadastro(ip) {
+  if (!ip) return;
+  const r = await umaLinha(`SELECT COUNT(*) AS n FROM dbo.auditoria WITH (NOLOCK)
+    WHERE acao = 'conta_criada' AND ip = @ip AND dt > DATEADD(MINUTE, -60, SYSUTCDATETIME())`, { ip });
+  if ((r?.n || 0) >= LIMITE_CONTAS_POR_IP) throw new HttpError(429, 'Muitas contas criadas daqui agora. Aguarde uma hora e tente de novo.');
+}
+
 // ---------------- Auditoria ----------------
 // Registro de atividade. Fora o que conta para o limite de tentativas (login e senha), ele não segura a resposta:
 // grava logo depois de responder (o banco fica longe e cada ida custa). Ver depoisDaResposta em http.js.
@@ -166,5 +176,5 @@ function validarJpeg(dataUrl) {
 
 module.exports = {
   validarSenha, gerarHash, conferirSenha, sha256, cookieSessao, cookieSair, usuarioDaSessao, carregarUsuario, publico,
-  conferirLimite, registrar, validarJpeg, esquecerSessoes, pedidoAtual,
+  conferirLimite, conferirLimiteCadastro, registrar, validarJpeg, esquecerSessoes, pedidoAtual,
 };

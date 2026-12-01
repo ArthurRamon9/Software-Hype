@@ -164,7 +164,7 @@ rota('POST', '/auth/cadastro', async ({ body, origem, ip, definirCookie }) => {
   if (!nome || nome.length < 3) throw new HttpError(400, 'Informe seu nome completo.');
   if (!emailValido(email)) throw new HttpError(400, 'Informe um e-mail válido.');
   seg.validarSenha(senha, email, nome);
-  await seg.conferirLimite(email, ip);
+  await Promise.all([seg.conferirLimite(email, ip), seg.conferirLimiteCadastro(ip)]);
   if (await umaLinha('SELECT id FROM dbo.usuarios WHERE email = @email', { email })) throw new HttpError(409, 'Já existe uma conta com este e-mail. Tente entrar ou use "Esqueci minha senha".');
   const hash = await seg.gerarHash(senha);
 
@@ -2455,7 +2455,9 @@ async function despachar({ metodo, caminho, query: q = {}, body = {}, cookie, cs
     if (!m) continue;
     // Proteção contra CSRF: toda escrita precisa do cabeçalho X-Hype (outro site não consegue enviá-lo)
     if (metodo !== 'GET' && csrf !== '1') throw new HttpError(403, 'Requisição recusada.');
-    const params = Object.fromEntries(r.nomes.map((n, i) => [n, decodeURIComponent(m[i + 1])]));
+    let params;
+    try { params = Object.fromEntries(r.nomes.map((n, i) => [n, decodeURIComponent(m[i + 1])])); }
+    catch { throw new HttpError(400, 'Endereço inválido.'); }   // %E0%A4%A etc.: era erro 500 no log
     let usuario = null;
     if (r.acesso !== 'publico') {
       // Gravação confere a sessão no banco na hora (bloqueio ou grupo tirado valem já); consulta usa a lembrança de 20 s
