@@ -122,7 +122,7 @@ export async function render(conteudo) {
         api('GET', `/ministerios/${m.id}/pessoas`).then((t) => {
           const lista = t.filter((p) => p.membro).sort((a, b) => (b.lider - a.lider) || a.nome.localeCompare(b.nome));
           j.querySelector('#mqtd').textContent = lista.length ? `(${lista.length})` : '';
-          j.querySelector('#mesc').innerHTML = lista.map((p) => `<span class="chip-pessoa ${p.lider ? 'lider' : ''}">${esc(p.nome)}${p.lider ? ' <span class="tag">Líder</span>' : ''}</span>`).join('')
+          j.querySelector('#mesc').innerHTML = lista.map((p) => `<span class="chip-pessoa so-ver ${p.lider ? 'lider' : ''}">${esc(p.nome)}${p.lider ? '<span class="tag">Líder</span>' : ''}</span>`).join('')
             || '<span class="hint">Ninguém ainda.</span>';
         }).catch((err) => { j.querySelector('#mesc').innerHTML = `<span class="hint">${esc(err.message)}</span>`; });
       },

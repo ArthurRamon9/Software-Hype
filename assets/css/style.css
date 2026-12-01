@@ -728,6 +728,9 @@ a.marca, a.marca:hover { text-decoration: none; color: inherit; }
 .chip-pessoa [data-tirar] { padding: 4px; color: var(--muted); }
 .chip-pessoa [data-tirar]:hover { color: var(--bad); }
 .chip-pessoa svg.i { width: 13px; height: 13px; }
+.chip-pessoa.so-ver { padding: 0 12px; gap: 8px; }
+.chip-pessoa.so-ver.lider { padding-right: 5px; }   /* a etiqueta Líder fica encaixada, com a mesma folga em cima, embaixo e à direita */
+.chip-pessoa.so-ver .tag { font-size: 11px; padding: 2px 8px; }
 
 /* ---------- Agenda ---------- */
 .dia-grupo { margin-bottom: 18px; }
