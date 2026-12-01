@@ -6,6 +6,10 @@
    Antes, troque a senha abaixo por uma forte (e use a mesma no segredo
    BACKUP_SQL_CONNECTION_STRING do GitHub; veja BACKUP.md).
 
+   Se der o erro 33233 ("only create a user with a password in a contained
+   database"), a hospedagem não deixa criar usuários (é o caso do MonsterASP
+   grátis): pule este script e use o usuário principal no segredo do GitHub.
+
    Este usuário só consegue LER. Mesmo que a senha dele vazasse,
    ninguém conseguiria apagar nem mudar nada no banco com ela.
    ===================================================================== */

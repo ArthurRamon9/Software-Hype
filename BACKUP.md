@@ -15,6 +15,8 @@ No SSMS, conectado no banco oficial com o usuário principal:
 
 Esse usuário só consegue **ler**. Mesmo que a senha dele vazasse, ninguém apagaria nada com ela.
 
+**Se der o erro 33233** ("You can only create a user with a password in a contained database"): o MonsterASP grátis não deixa criar usuários. Pule este passo e, no passo 3, use o **usuário principal** do banco (o mesmo `User Id` e `Password` do SQL_CONNECTION_STRING do Netlify). O script de cópia só faz leitura; o cuidado é que essa senha fica guardada como segredo no GitHub (escondida, nenhum log mostra, e cópias do repositório não recebem segredos).
+
 ### Passo 2: inventar a senha do arquivo
 Escolha uma frase longa (pelo menos 16 letras), por exemplo quatro palavras soltas com números.
 **Guarde num lugar seguro fora do computador** (gerenciador de senhas, papel na gaveta). Sem ela, ninguém abre as cópias, nem você.
@@ -24,7 +26,7 @@ No GitHub, no repositório Software-Hype: **Settings → Secrets and variables �
 
 | Nome | Valor |
 |---|---|
-| `BACKUP_SQL_CONNECTION_STRING` | `Server=SEU_SERVIDOR;Database=SEU_BANCO;User Id=hype_backup;Password=SENHA_DO_PASSO_1;Encrypt=True;TrustServerCertificate=True;` (o mesmo Server e Database do Netlify) |
+| `BACKUP_SQL_CONNECTION_STRING` | `Server=SEU_SERVIDOR;Database=SEU_BANCO;User Id=hype_backup;Password=SENHA_DO_PASSO_1;Encrypt=True;TrustServerCertificate=True;` (o mesmo Server e Database do Netlify; sem o usuário só-leitura, User Id e Password do usuário principal) |
 | `BACKUP_SENHA` | a senha do passo 2 |
 
 Os segredos ficam escondidos: nem quem vê o repositório nem o registro das execuções mostram o que está ali.
