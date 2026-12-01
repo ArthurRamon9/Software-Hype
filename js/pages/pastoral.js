@@ -50,7 +50,7 @@ const linkRetorno = (area, casos) => `${location.origin}${location.pathname}#/${
 function mensagemResponsavel(casos, area) {
   const primeiro = casos[0].responsavel_nome.split(' ')[0];
   const intro = casos.length === 1 ? 'temos uma pessoa precisando da sua atenção:' : `temos ${casos.length} pessoas precisando da sua atenção:`;
-  return `Olá, ${primeiro}! ${intro.charAt(0).toUpperCase() + intro.slice(1)}\n\n${casos.map(bloco).join('\n\n')}\n\nConto contigo para isso!\nDepois dá um retorno lá no site: ${linkRetorno(area, casos)}`;
+  return `Olá, ${primeiro}! ${intro.charAt(0).toUpperCase() + intro.slice(1)}\n\n${casos.map(bloco).join('\n\n')}\n\nConto contigo para isso!\nDepois dá um retorno lá: ${linkRetorno(area, casos)}`;
 }
 // Por que não dá para enviar (ou null se dá)
 function motivoNaoEnviar(casos) {
