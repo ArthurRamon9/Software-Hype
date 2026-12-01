@@ -111,7 +111,7 @@ function editar(d, dados, depois) {
         <div class="field full"><label for="fd-ass">Temas e assuntos</label><textarea class="input" id="fd-ass" maxlength="500" placeholder="Ex.: Escala de dezembro, retiro, novos visitantes">${esc(d?.assunto || '')}</textarea></div>
       </div>
       <div class="janela-acoes rodape-acoes">
-        ${!novo ? `<button type="button" class="link-btn danger com-icone" id="fd-apagar">${icon('lixeira')}Tirar do site</button>` : '<span></span>'}
+        ${!novo ? `<button type="button" class="link-btn danger com-icone" id="fd-apagar">${icon('lixeira')}Excluir</button>` : '<span></span>'}
         <div class="dir-acoes"><button type="button" class="btn" data-fechar>Cancelar</button><button class="btn primary">${novo ? 'Adicionar' : 'Salvar'}</button></div></div></form>`,
     aoAbrir: (j, fechar) => {
       const url = j.querySelector('#fd-url');
@@ -125,8 +125,8 @@ function editar(d, dados, depois) {
         });
       });
       j.querySelector('#fd-apagar')?.addEventListener('click', async () => {
-        if (!(await confirmar(`Tirar "${d.titulo}" do site? O arquivo continua no Google Drive.`, { botao: 'Tirar do site', perigo: true }))) return;
-        try { await api('DELETE', `/documentos/${d.id}`); aviso('Documento tirado do site.'); fechar(); depois(); } catch (err) { avisoErro(err); }
+        if (!(await confirmar(`Excluir "${d.titulo}"? Sai da lista do site; o arquivo continua no Google Drive.`, { botao: 'Excluir', perigo: true }))) return;
+        try { await api('DELETE', `/documentos/${d.id}`); aviso('Documento excluído.'); fechar(); depois(); } catch (err) { avisoErro(err); }
       });
     },
   });

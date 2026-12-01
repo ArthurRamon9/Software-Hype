@@ -93,6 +93,7 @@ const PERMISSAO_DA_ROTA = {
   // Discipulado: o discipulador vê e atualiza os seus grupos; o líder do ministério, discipulado.ver_todos e administradores, todos (regra na rota)
   'GET /discipulado':                 'aprovado',
   'GET /discipulado/pessoas':         'aprovado',
+  'PUT /discipulado/categorias':      'aprovado',   // categorias dos materiais: só quem organiza (regra na rota)
   'POST /discipulado/grupos':         'aprovado',
   'PUT /discipulado/grupos/:id':      'aprovado',
   'DELETE /discipulado/grupos/:id':   'acessos.gerenciar',   // apagar grupo (com os encontros): só administrador; o líder encerra
@@ -1331,10 +1332,13 @@ rota('GET', '/agenda', async ({ query: q, usuario }) => {
   const anteriores = q.periodo === 'anteriores';
   const [reunioes, pessoas, minsGestor] = await query(`
     SELECT r.id, r.ministerio_id, m.nome AS ministerio, m.cor, r.titulo, CONVERT(VARCHAR(19), r.inicio, 126) AS inicio, CONVERT(VARCHAR(19), r.fim, 126) AS fim,
-           r.local, r.descricao, r.cancelada, r.sequencia
+           r.local, r.descricao, r.cancelada, r.sequencia, r.discipulado_encontro_id
       FROM dbo.reunioes r JOIN dbo.ministerios m ON m.id = r.ministerio_id
      WHERE (@todos = 1 OR r.ministerio_id IN (SELECT value FROM OPENJSON(@mins))
             OR EXISTS (SELECT 1 FROM dbo.reuniao_pessoa rp WHERE rp.reuniao_id = r.id AND rp.pessoa_id = @eu))
+       -- encontro de discipulado: só quem está no grupo (e quem organiza o Discipulado) enxerga
+       AND (r.discipulado_encontro_id IS NULL OR @disc = 1
+            OR EXISTS (SELECT 1 FROM dbo.reuniao_pessoa rp2 WHERE rp2.reuniao_id = r.id AND rp2.pessoa_id = @eu))
        AND ((@ant = 0 AND r.fim >= DATEADD(HOUR, -3, SYSUTCDATETIME())) OR (@ant = 1 AND r.fim < DATEADD(HOUR, -3, SYSUTCDATETIME())))
      ORDER BY CASE WHEN @ant = 1 THEN NULL ELSE r.inicio END, r.inicio DESC;
     SELECT rp.reuniao_id, p.id, p.nome, CASE WHEN p.email LIKE '%_@_%._%' THEN 1 ELSE 0 END AS tem_email, CONVERT(VARCHAR(19), rp.dt_convite, 126) AS dt_convite
@@ -1344,10 +1348,13 @@ rota('GET', '/agenda', async ({ query: q, usuario }) => {
     SELECT id, nome, cor FROM dbo.ministerios WHERE cd_status = 1 AND @gestor = 1 ORDER BY nome;`,
   // Líder de qualquer ministério vê a agenda de todos (para marcar sem bater horário com as outras reuniões); altera só a do seu
   { todos: ehGestor(usuario) || (usuario.ministerios || []).some((m) => m.lider) ? 1 : 0, gestor: ehGestor(usuario) ? 1 : 0,
+    disc: organizaDiscipulado(usuario) ? 1 : 0,
     mins: JSON.stringify(meusMinisterios(usuario)), eu: euPessoa(usuario), ant: anteriores ? 1 : 0 }, { todos: true });
   reunioes.forEach((r) => {
     r.pessoas = pessoas.filter((p) => p.reuniao_id === r.id).map(({ reuniao_id, ...p }) => p);
-    r.pode_editar = lideraMinisterio(usuario, r.ministerio_id);
+    // o encontro do discipulado é alterado no Discipulado, nunca pela Agenda
+    r.discipulado = !!r.discipulado_encontro_id;
+    r.pode_editar = !r.discipulado && lideraMinisterio(usuario, r.ministerio_id);
     r.meu = r.pode_editar || meusMinisterios(usuario).includes(r.ministerio_id) || r.pessoas.some((p) => p.id === usuario.pessoa_id);
     r.eu_participo = r.pessoas.some((p) => p.id === usuario.pessoa_id);
   });
@@ -1401,8 +1408,9 @@ rota('POST', '/agenda', async ({ body, usuario, ip }) => {
 
 rota('PUT', '/agenda/:id', async ({ params, body, usuario, ip }) => {
   const id = int(params.id);
-  const atual = await umaLinha('SELECT ministerio_id FROM dbo.reunioes WHERE id = @id', { id });
+  const atual = await umaLinha('SELECT ministerio_id, discipulado_encontro_id FROM dbo.reunioes WHERE id = @id', { id });
   if (!atual) throw new HttpError(404, 'Reunião não encontrada.');
+  if (atual.discipulado_encontro_id) throw new HttpError(400, 'Este encontro é do Discipulado. Altere por lá, na tela Discipulado.');
   precisaLiderar(usuario, atual.ministerio_id);
   const d = dadosReuniao(body);
   await query(`
@@ -1419,8 +1427,9 @@ rota('PUT', '/agenda/:id', async ({ params, body, usuario, ip }) => {
 
 rota('POST', '/agenda/:id/cancelar', async ({ params, usuario, ip }) => {
   const id = int(params.id);
-  const atual = await umaLinha('SELECT ministerio_id, titulo FROM dbo.reunioes WHERE id = @id', { id });
+  const atual = await umaLinha('SELECT ministerio_id, titulo, discipulado_encontro_id FROM dbo.reunioes WHERE id = @id', { id });
   if (!atual) throw new HttpError(404, 'Reunião não encontrada.');
+  if (atual.discipulado_encontro_id) throw new HttpError(400, 'Este encontro é do Discipulado. Altere por lá, na tela Discipulado.');
   precisaLiderar(usuario, atual.ministerio_id);
   await query('UPDATE dbo.reunioes SET cancelada = 1, sequencia = sequencia + 1 WHERE id = @id', { id });
   // Já está cancelada no banco: se o e-mail falhar, a reunião continua cancelada (não devolve erro)
@@ -1777,7 +1786,6 @@ const AREA_DISC = 'discipulado';
 const organizaDiscipulado = (u) => ehGestor(u) || pode(u, 'discipulado.ver_todos') || lideraArea(u, AREA_DISC);
 const naEquipeDiscipulado = (u) => (u.ministerios || []).some((m) => chaveNome(m.nome) === AREA_DISC);
 const SITUACOES_ENCONTRO = ['previsto', 'aconteceu', 'nao_aconteceu'];
-const CATEGORIAS_MATERIAL = ['pessoal', 'teologia', 'encontro'];
 
 const equipeDiscipulado = () => query(`
   SELECT p.id AS pessoa_id, p.nome, p.telefone, pm.lider
@@ -1796,7 +1804,7 @@ const listaDeIds = (v) => [...new Set((Array.isArray(v) ? v : []).map(Number).fi
 rota('GET', '/discipulado', async ({ usuario }) => {
   const todos = organizaDiscipulado(usuario);
   const p = { todos: todos ? 1 : 0, eu: euPessoa(usuario), fotos: podeVerFotos(usuario) ? 1 : 0 };
-  const [grupos, membros, encontros, materiais, equipe] = await query(`
+  const [grupos, membros, encontros, materiais, equipe, categorias] = await query(`
     SELECT d.id, d.nome, d.discipulador_id, p.nome AS discipulador_nome, p.telefone AS discipulador_telefone,
            CASE WHEN @fotos = 1 THEN CONVERT(VARCHAR(30), df.dt_atualizacao, 126) END AS discipulador_foto_v,
            d.frequencia_dias, d.observacoes, d.cd_status, CONVERT(CHAR(10), d.dt_criacao, 126) AS desde
@@ -1813,15 +1821,16 @@ rota('GET', '/discipulado', async ({ usuario }) => {
       FROM dbo.discipulado_encontros e JOIN dbo.discipulados d ON d.id = e.discipulado_id
      WHERE (@todos = 1 OR d.discipulador_id = @eu) AND e.data >= DATEADD(MONTH, -24, CAST(GETDATE() AS DATE))
      ORDER BY e.data, e.hora;
-    SELECT id, titulo, categoria, descricao, url, CONVERT(CHAR(10), dt_criacao, 126) AS data FROM dbo.discipulado_materiais ORDER BY titulo;
+    SELECT id, titulo, categoria_id, descricao, url, CONVERT(CHAR(10), dt_criacao, 126) AS data FROM dbo.discipulado_materiais ORDER BY titulo;
     SELECT p.id AS pessoa_id, p.nome, pm.lider
       FROM dbo.pessoa_ministerio pm JOIN dbo.ministerios m ON m.id = pm.ministerio_id JOIN dbo.pessoas p ON p.id = pm.pessoa_id
-     WHERE @todos = 1 AND p.cd_status = 1 AND m.nome = N'Discipulado' ORDER BY p.nome;`, p, { todos: true });
+     WHERE @todos = 1 AND p.cd_status = 1 AND m.nome = N'Discipulado' ORDER BY p.nome;
+    SELECT id, nome, descricao FROM dbo.discipulado_categorias ORDER BY ordem, id;`, p, { todos: true });
   if (!todos && !naEquipeDiscipulado(usuario) && !grupos.length) throw new HttpError(403, 'Esta área é dos discipuladores. Peça ao líder do Discipulado para incluir você no ministério.');
   return {
     organiza: todos, eu: usuario.pessoa_id || null, hoje: hojeBrasil(),
     grupos: grupos.map((g) => ({ ...g, membros: membros.filter((m) => m.discipulado_id === g.id).map(({ discipulado_id, ...m }) => m) })),
-    encontros, materiais, equipe,
+    encontros, materiais, equipe, categorias,
   };
 });
 
@@ -1906,6 +1915,7 @@ rota('PUT', '/discipulado/grupos/:id', async ({ params, body, usuario, ip }) => 
     COMMIT;`,
   { id: g.id, org: organiza ? 1 : 0, obs: txt(body.observacoes, 1000), nome: txt(body.nome, 80), disc, freq: frequencia(body.frequencia_dias),
     ativo: body.ativo === undefined ? null : (body.ativo ? 1 : 0), saem: JSON.stringify(saem), entram: JSON.stringify(entram) });
+  if (entram.length || saem.length || disc !== g.discipulador_id) await espelharGrupoNaAgenda(g.id);
   seg.registrar('discipulado_grupo_alterado', { usuario, ip, detalhe: `grupo ${g.id}: +${entram.length} −${saem.length}${body.ativo === false ? ' (encerrado)' : ''}` });
   return { ok: true };
 });
@@ -1914,6 +1924,61 @@ rota('DELETE', '/discipulado/grupos/:id', async ({ params, usuario, ip }) => {
   if (r) seg.registrar('discipulado_grupo_apagado', { usuario, ip, detalhe: `grupo ${r.id}` });
   return { ok: true };
 });
+
+
+// O encontro do discipulado também vira compromisso na Agenda, para o pessoal do grupo (e o discipulador).
+// Quem mexe é sempre o Discipulado: na Agenda ele fica só para ver, e some junto com o encontro.
+const AGENDA_DO_GRUPO = `
+    SELECT pessoa_id FROM dbo.discipulado_membros WHERE discipulado_id = @d
+    UNION SELECT discipulador_id FROM dbo.discipulados WHERE id = @d AND discipulador_id IS NOT NULL`;
+async function espelharNaAgenda(encontroId, uid) {
+  await query(`
+    SET XACT_ABORT ON; BEGIN TRAN;
+    DECLARE @mid INT = (SELECT TOP 1 id FROM dbo.ministerios WHERE nome = N'Discipulado');
+    DECLARE @d INT, @sit VARCHAR(14), @t NVARCHAR(150), @ini DATETIME2(0), @loc NVARCHAR(250), @dsc NVARCHAR(1000), @r INT;
+    SELECT @d = e.discipulado_id, @sit = e.situacao, @loc = e.local, @dsc = e.tema,
+           @ini = DATEADD(MINUTE, DATEDIFF(MINUTE, 0, CAST(ISNULL(e.hora, '19:00') AS TIME)), CAST(e.data AS DATETIME2(0))),
+           @t = LEFT(ISNULL(NULLIF(d.nome, N''),
+                 N'Grupo de ' + ISNULL(LEFT(dp.nome, CHARINDEX(' ', dp.nome + ' ') - 1), N'um discipulador')), 150)
+      FROM dbo.discipulado_encontros e JOIN dbo.discipulados d ON d.id = e.discipulado_id
+      LEFT JOIN dbo.pessoas dp ON dp.id = d.discipulador_id
+     WHERE e.id = @e;
+    IF @mid IS NOT NULL AND @d IS NOT NULL
+    BEGIN
+      SELECT @r = id FROM dbo.reunioes WHERE discipulado_encontro_id = @e;
+      IF @r IS NULL
+      BEGIN
+        INSERT INTO dbo.reunioes (ministerio_id, titulo, inicio, fim, local, descricao, cancelada, discipulado_encontro_id, criado_por)
+          VALUES (@mid, @t, @ini, DATEADD(MINUTE, 90, @ini), @loc, @dsc, CASE WHEN @sit = 'nao_aconteceu' THEN 1 ELSE 0 END, @e, @uid);
+        SET @r = SCOPE_IDENTITY();
+      END
+      ELSE
+        UPDATE dbo.reunioes SET titulo = @t, inicio = @ini, fim = DATEADD(MINUTE, 90, @ini), local = @loc, descricao = @dsc,
+               cancelada = CASE WHEN @sit = 'nao_aconteceu' THEN 1 ELSE 0 END, sequencia = sequencia + 1 WHERE id = @r;
+      DELETE FROM dbo.reuniao_pessoa WHERE reuniao_id = @r AND pessoa_id NOT IN (${AGENDA_DO_GRUPO});
+      INSERT INTO dbo.reuniao_pessoa (reuniao_id, pessoa_id)
+        SELECT @r, x.pessoa_id FROM (${AGENDA_DO_GRUPO}) x JOIN dbo.pessoas p ON p.id = x.pessoa_id AND p.cd_status = 1
+         WHERE NOT EXISTS (SELECT 1 FROM dbo.reuniao_pessoa rp WHERE rp.reuniao_id = @r AND rp.pessoa_id = x.pessoa_id);
+    END
+    COMMIT;`, { e: encontroId, uid: uid || null });
+}
+// Mudou quem está no grupo: os encontros que ainda vêm acompanham na Agenda
+async function espelharGrupoNaAgenda(grupoId) {
+  await query(`
+    SET XACT_ABORT ON; BEGIN TRAN;
+    DECLARE @d INT = @g;
+    DELETE rp FROM dbo.reuniao_pessoa rp JOIN dbo.reunioes r ON r.id = rp.reuniao_id
+      JOIN dbo.discipulado_encontros e ON e.id = r.discipulado_encontro_id
+     WHERE e.discipulado_id = @d AND e.data >= CAST(DATEADD(HOUR, -3, GETUTCDATE()) AS DATE)
+       AND rp.pessoa_id NOT IN (${AGENDA_DO_GRUPO});
+    INSERT INTO dbo.reuniao_pessoa (reuniao_id, pessoa_id)
+      SELECT r.id, x.pessoa_id FROM dbo.reunioes r
+        JOIN dbo.discipulado_encontros e ON e.id = r.discipulado_encontro_id
+        CROSS APPLY (${AGENDA_DO_GRUPO}) x JOIN dbo.pessoas p ON p.id = x.pessoa_id AND p.cd_status = 1
+       WHERE e.discipulado_id = @d AND e.data >= CAST(DATEADD(HOUR, -3, GETUTCDATE()) AS DATE)
+         AND NOT EXISTS (SELECT 1 FROM dbo.reuniao_pessoa rp WHERE rp.reuniao_id = r.id AND rp.pessoa_id = x.pessoa_id);
+    COMMIT;`, { g: grupoId });
+}
 
 function dadosEncontro(b) {
   const data = dataISO(b.data);
@@ -1928,6 +1993,7 @@ rota('POST', '/discipulado/encontros', async ({ body, usuario }) => {
   const e = dadosEncontro(body);
   const r = await umaLinha(`INSERT INTO dbo.discipulado_encontros (discipulado_id, data, hora, local, tema, situacao, anotacoes, criado_por)
     OUTPUT inserted.id VALUES (@g, @data, @hora, @local, @tema, @situacao, @anotacoes, @uid)`, { ...e, g: g.id, uid: usuario.id });
+  await espelharNaAgenda(r.id, usuario.id);
   return { id: r.id };
 });
 async function encontroQueMexo(usuario, id) {
@@ -1941,6 +2007,7 @@ rota('PUT', '/discipulado/encontros/:id', async ({ params, body, usuario }) => {
   const e = dadosEncontro(body);
   await query(`UPDATE dbo.discipulado_encontros SET data = @data, hora = @hora, local = @local, tema = @tema, situacao = @situacao, anotacoes = @anotacoes
     WHERE id = @id`, { ...e, id: atual.id });
+  await espelharNaAgenda(atual.id, usuario.id);
   return { ok: true };
 });
 rota('DELETE', '/discipulado/encontros/:id', async ({ params, usuario }) => {
@@ -1949,34 +2016,67 @@ rota('DELETE', '/discipulado/encontros/:id', async ({ params, usuario }) => {
   return { ok: true };
 });
 
-function dadosMaterial(b) {
+async function dadosMaterial(b) {
   const titulo = txt(b.titulo, 200);
   if (!titulo) throw new HttpError(400, 'Dê um título ao material.');
-  if (!CATEGORIAS_MATERIAL.includes(b.categoria)) throw new HttpError(400, 'Escolha para que serve o material.');
+  const categoria_id = int(b.categoria_id);
+  if (!categoria_id || !(await umaLinha('SELECT 1 AS sim FROM dbo.discipulado_categorias WHERE id = @id', { id: categoria_id })))
+    throw new HttpError(400, 'Escolha a categoria do material.');
   let url = txt(b.url, 500);
   if (url) {
     try { url = new URL(url); } catch { throw new HttpError(400, 'Esse link não parece válido.'); }
     if (url.protocol !== 'https:') throw new HttpError(400, 'Use um link que comece com https://');
     url = url.toString();
   }
-  return { titulo, categoria: b.categoria, descricao: txt(b.descricao, 500), url };
+  return { titulo, categoria_id, descricao: txt(b.descricao, 500), url };
 }
 const precisaOrganizar = (u) => { if (!organizaDiscipulado(u)) throw new HttpError(403, 'Só o líder do Discipulado (ou um administrador) cuida dos materiais.'); };
 rota('POST', '/discipulado/materiais', async ({ body, usuario }) => {
   precisaOrganizar(usuario);
-  const r = await umaLinha(`INSERT INTO dbo.discipulado_materiais (titulo, categoria, descricao, url, criado_por) OUTPUT inserted.id
-    VALUES (@titulo, @categoria, @descricao, @url, @uid)`, { ...dadosMaterial(body), uid: usuario.id });
+  const r = await umaLinha(`INSERT INTO dbo.discipulado_materiais (titulo, categoria_id, descricao, url, criado_por) OUTPUT inserted.id
+    VALUES (@titulo, @categoria_id, @descricao, @url, @uid)`, { ...(await dadosMaterial(body)), uid: usuario.id });
   return { id: r.id };
 });
 rota('PUT', '/discipulado/materiais/:id', async ({ params, body, usuario }) => {
   precisaOrganizar(usuario);
-  await query('UPDATE dbo.discipulado_materiais SET titulo = @titulo, categoria = @categoria, descricao = @descricao, url = @url WHERE id = @id',
-    { ...dadosMaterial(body), id: int(params.id) });
+  await query('UPDATE dbo.discipulado_materiais SET titulo = @titulo, categoria_id = @categoria_id, descricao = @descricao, url = @url WHERE id = @id',
+    { ...(await dadosMaterial(body)), id: int(params.id) });
   return { ok: true };
 });
 rota('DELETE', '/discipulado/materiais/:id', async ({ params, usuario }) => {
   precisaOrganizar(usuario);
   await query('DELETE FROM dbo.discipulado_materiais WHERE id = @id', { id: int(params.id) });
+  return { ok: true };
+});
+
+// As categorias dos materiais são do líder (igual às funções das escalas): salva a lista inteira de uma vez.
+// Categoria tirada da lista é excluída; com material dentro, a API avisa em vez de levar os materiais junto.
+rota('PUT', '/discipulado/categorias', async ({ body, usuario, ip }) => {
+  precisaOrganizar(usuario);
+  const lista = (Array.isArray(body.categorias) ? body.categorias : []).slice(0, 40).map((c, i) => ({
+    id: Number.isInteger(c.id) ? c.id : null, nome: txt(c.nome, 80), descricao: txt(c.descricao, 200), ordem: i + 1,
+  })).filter((c) => c.nome);
+  const vistos = new Set();
+  for (const c of lista) { const k = c.nome.toLowerCase(); if (vistos.has(k)) throw new HttpError(400, `A categoria "${c.nome}" aparece duas vezes.`); vistos.add(k); }
+  const j = JSON.stringify(lista);
+  const ocupadas = await query(`
+    SELECT c.nome, COUNT(m.id) AS n FROM dbo.discipulado_categorias c
+      JOIN dbo.discipulado_materiais m ON m.categoria_id = c.id
+     WHERE c.id NOT IN (SELECT id FROM OPENJSON(@j) WITH (id INT) WHERE id IS NOT NULL)
+     GROUP BY c.nome`, { j });
+  if (ocupadas.length) {
+    const [c] = ocupadas;
+    throw new HttpError(400, `A categoria "${c.nome}" tem ${c.n} ${c.n === 1 ? 'material' : 'materiais'}. Mude ${c.n === 1 ? 'ele' : 'eles'} de categoria antes de excluir.`);
+  }
+  await query(`
+    SET XACT_ABORT ON; BEGIN TRAN;
+    DECLARE @l TABLE (id INT NULL, nome NVARCHAR(80), descricao NVARCHAR(200), ordem INT);
+    INSERT INTO @l SELECT id, nome, descricao, ordem FROM OPENJSON(@j) WITH (id INT, nome NVARCHAR(80), descricao NVARCHAR(200), ordem INT);
+    DELETE FROM dbo.discipulado_categorias WHERE id NOT IN (SELECT id FROM @l WHERE id IS NOT NULL);
+    UPDATE c SET nome = l.nome, descricao = l.descricao, ordem = l.ordem FROM dbo.discipulado_categorias c JOIN @l l ON l.id = c.id;
+    INSERT INTO dbo.discipulado_categorias (nome, descricao, ordem) SELECT nome, descricao, ordem FROM @l WHERE id IS NULL;
+    COMMIT;`, { j });
+  seg.registrar('discipulado_categorias', { usuario, ip, detalhe: lista.map((c) => c.nome).join(', ') });
   return { ok: true };
 });
 

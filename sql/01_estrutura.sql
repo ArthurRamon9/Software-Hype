@@ -996,3 +996,92 @@ SELECT id, nome, tipo, data_membro, data_cadastro, presencas, ultima_presenca, h
             THEN CASE WHEN presencas >= 10 THEN 'visitante_regular' ELSE 'novo_visitante' END END AS tipo_se_voltou
   FROM base;
 GO
+
+/* =====================================================================
+   v16 — Discipulado: as categorias dos materiais agora são do líder
+   Antes eram três fixas no código (Desenvolvimento pessoal, Teologia e
+   Preparação dos encontros). Agora o líder cria as que quiser, com
+   título e descrição, igual às funções das escalas.
+   Só acrescenta: a coluna antiga "categoria" fica no lugar para a
+   versão anterior do site continuar funcionando com o banco novo.
+   ===================================================================== */
+IF OBJECT_ID('dbo.discipulado_categorias') IS NULL
+CREATE TABLE dbo.discipulado_categorias (
+    id         INT IDENTITY(1,1) CONSTRAINT pk_discipulado_categorias PRIMARY KEY,
+    nome       NVARCHAR(80)  NOT NULL,
+    descricao  NVARCHAR(200) NULL,
+    ordem      INT           NOT NULL CONSTRAINT df_dcat_ordem DEFAULT 1,
+    dt_criacao DATETIME2(0)  NOT NULL CONSTRAINT df_dcat_criacao DEFAULT SYSUTCDATETIME()
+);
+GO
+IF COL_LENGTH('dbo.discipulado_materiais', 'categoria_id') IS NULL
+    ALTER TABLE dbo.discipulado_materiais ADD categoria_id INT NULL
+        CONSTRAINT fk_dmat_categoria REFERENCES dbo.discipulado_categorias(id);
+GO
+-- A coluna antiga deixa de ser obrigatória (o site novo grava só a categoria_id)
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = 'ck_dmat_categoria')
+    ALTER TABLE dbo.discipulado_materiais DROP CONSTRAINT ck_dmat_categoria;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID('dbo.discipulado_materiais') AND name = 'categoria' AND is_nullable = 0)
+    ALTER TABLE dbo.discipulado_materiais ALTER COLUMN categoria VARCHAR(12) NULL;
+GO
+-- As três categorias que existiam viram linhas da tabela (uma vez só)
+IF NOT EXISTS (SELECT 1 FROM dbo.sementes WHERE chave = N'discipulado:categorias')
+BEGIN
+    INSERT INTO dbo.discipulado_categorias (nome, descricao, ordem) VALUES
+        (N'Desenvolvimento pessoal', N'Para a vida e o crescimento de cada discipulador', 1),
+        (N'Teologia',                N'Estudos para firmar a base bíblica',               2),
+        (N'Preparação dos encontros', N'Roteiros, temas e perguntas para usar no grupo',  3);
+    INSERT INTO dbo.sementes (chave) VALUES (N'discipulado:categorias');
+END
+GO
+-- Os materiais que já existiam vão para a categoria de mesmo sentido
+UPDATE m SET categoria_id = c.id
+  FROM dbo.discipulado_materiais m
+  JOIN dbo.discipulado_categorias c ON c.nome = CASE m.categoria
+         WHEN 'pessoal'  THEN N'Desenvolvimento pessoal'
+         WHEN 'teologia' THEN N'Teologia'
+         WHEN 'encontro' THEN N'Preparação dos encontros' END
+ WHERE m.categoria_id IS NULL AND m.categoria IS NOT NULL;
+GO
+
+/* ---------------------------------------------------------------------
+   v16 — O encontro do discipulado também vira compromisso na Agenda
+   Quem está no grupo (e o discipulador) vê o encontro na Agenda e no
+   Início, junto com as outras reuniões. Quem mexe é o Discipulado: na
+   Agenda ele é só para ver, e some junto com o encontro.
+   --------------------------------------------------------------------- */
+IF COL_LENGTH('dbo.reunioes', 'discipulado_encontro_id') IS NULL
+    ALTER TABLE dbo.reunioes ADD discipulado_encontro_id INT NULL
+        CONSTRAINT fk_reunioes_disc_encontro REFERENCES dbo.discipulado_encontros(id) ON DELETE CASCADE;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_reunioes_disc_encontro')
+    CREATE INDEX ix_reunioes_disc_encontro ON dbo.reunioes (discipulado_encontro_id);
+GO
+-- Os encontros que já estavam marcados ganham o compromisso na Agenda (só os que ainda vêm)
+DECLARE @mdisc INT = (SELECT TOP 1 id FROM dbo.ministerios WHERE nome = N'Discipulado');
+IF @mdisc IS NOT NULL
+BEGIN
+    INSERT INTO dbo.reunioes (ministerio_id, titulo, inicio, fim, local, descricao, cancelada, discipulado_encontro_id)
+    SELECT @mdisc,
+           LEFT(ISNULL(NULLIF(d.nome, N''),
+                N'Grupo de ' + ISNULL(LEFT(dp.nome, CHARINDEX(' ', dp.nome + ' ') - 1), N'um discipulador')), 150),
+           z.ini, DATEADD(MINUTE, 90, z.ini), e.local, e.tema,
+           CASE WHEN e.situacao = 'nao_aconteceu' THEN 1 ELSE 0 END, e.id
+      FROM dbo.discipulado_encontros e
+      JOIN dbo.discipulados d ON d.id = e.discipulado_id
+      LEFT JOIN dbo.pessoas dp ON dp.id = d.discipulador_id
+      CROSS APPLY (SELECT DATEADD(MINUTE, DATEDIFF(MINUTE, 0, CAST(ISNULL(e.hora, '19:00') AS TIME)), CAST(e.data AS DATETIME2(0))) AS ini) z
+     WHERE e.data >= CAST(DATEADD(HOUR, -3, GETUTCDATE()) AS DATE)
+       AND NOT EXISTS (SELECT 1 FROM dbo.reunioes r WHERE r.discipulado_encontro_id = e.id);
+    INSERT INTO dbo.reuniao_pessoa (reuniao_id, pessoa_id)
+    SELECT r.id, x.pessoa_id
+      FROM dbo.reunioes r
+      JOIN dbo.discipulado_encontros e ON e.id = r.discipulado_encontro_id
+     CROSS APPLY (SELECT m.pessoa_id FROM dbo.discipulado_membros m WHERE m.discipulado_id = e.discipulado_id
+                  UNION SELECT d2.discipulador_id FROM dbo.discipulados d2 WHERE d2.id = e.discipulado_id AND d2.discipulador_id IS NOT NULL) x
+      JOIN dbo.pessoas p ON p.id = x.pessoa_id AND p.cd_status = 1
+     WHERE e.data >= CAST(DATEADD(HOUR, -3, GETUTCDATE()) AS DATE)
+       AND NOT EXISTS (SELECT 1 FROM dbo.reuniao_pessoa rp WHERE rp.reuniao_id = r.id AND rp.pessoa_id = x.pessoa_id);
+END
+GO
