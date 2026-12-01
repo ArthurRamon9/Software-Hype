@@ -324,20 +324,12 @@ function montarEscala({ m, blocos, naCelula, prox }, datas) {
   return datas.map((s) => ({ iso: s, data: dd(s), prox: s === prox,
     blocos: blocos.map((b) => ({ rot: b.rot, nomes: naCelula(s, b.f).map((i) => curto(i.nome)), pessoas: naCelula(s, b.f) })) }));
 }
-// Telefone do cadastro no jeito que o WhatsApp entende para marcar (@5511987654321); sem telefone = null
-function foneWhats(tel) {
-  let d = String(tel || '').replace(/\D/g, '');
-  if (d.length === 10 || d.length === 11) d = `55${d}`;
-  return d.length >= 12 && d.length <= 13 ? d : null;
-}
 function enviarParaGrupo(ctx) {
   const { m, sextas, prox } = ctx;
   const nomeArq = (sufixo) => `escala-${semAcento(m.nome).replace(/\s+/g, '-').toLowerCase()}-${sufixo}.png`;
   let escolha = sextas.includes(prox) ? prox : 'mes';
   let arquivo = null, geracao = 0;
   const podeCompartilhar = (f) => { try { return !!navigator.canShare?.({ files: [f] }); } catch { return false; } };
-  // O telefone só chega para quem monta a escala (a API não manda para os outros)
-  const temFone = sextas.some((s) => ctx.naCelula(s, null).some((i) => i.telefone !== undefined));
   janela({
     titulo: 'Enviar para o grupo',
     larga: true,
@@ -348,9 +340,9 @@ function enviarParaGrupo(ctx) {
       <div class="ee-texto">
         <label class="ee-check"><input type="checkbox" id="ee-com-texto" checked> Mandar com o texto pronto</label>
         <div id="ee-texto-campos">
-          ${temFone ? '<label class="ee-check"><input type="checkbox" id="ee-marcar"> Marcar as pessoas no grupo (@)</label>' : ''}
+          <label class="ee-check"><input type="checkbox" id="ee-marcar"> Deixar um @ em cada nome para marcar</label>
           <textarea class="input" id="ee-msg" rows="9" aria-label="Texto da mensagem"></textarea>
-          <p class="hint" id="ee-marcar-dica" hidden>Quem tem WhatsApp no cadastro vai com o número depois do @: o WhatsApp marca a pessoa quando o número está no grupo. Quem não tem fica só com o @: é só tocar nele e escolher a pessoa.</p>
+          <p class="hint" id="ee-marcar-dica" hidden>No WhatsApp, toque logo depois de cada @ e escolha a pessoa na lista do grupo.</p>
         </div>
       </div>
       <div class="ee-acoes">
@@ -394,7 +386,7 @@ function enviarParaGrupo(ctx) {
       const marcar = () => !!j.querySelector('#ee-marcar')?.checked;
       const montarTexto = () => {
         const datas = escolha === 'mes' ? sextas : [escolha];
-        const quem = (i) => { const n = curto(i.nome); if (!marcar()) return n; const f = foneWhats(i.telefone); return f ? `${n} @${f}` : `${n} @`; };
+        const quem = (i) => `${curto(i.nome)}${marcar() ? ' @' : ''}`;
         const abertura = escolha === 'mes'
           ? `Oi, equipe ${m.nome}! Segue a escala de ${nomeMes(mes).replace(/ de \d{4}$/, '').toLowerCase()}. Confiram os seus dias e, se não puderem, avisem o líder com antecedência.`
           : `Oi, equipe ${m.nome}! Segue a escala da sexta ${dd(escolha)}. Se não puderem, avisem o líder com antecedência.`;

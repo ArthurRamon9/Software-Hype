@@ -1422,7 +1422,7 @@ rota('GET', '/escalas', async ({ query: q, usuario }) => {
   const [ministerios, funcoes, itens, membros] = await query(`
     SELECT m.id, m.nome, m.cor FROM dbo.ministerios m WHERE m.cd_status = 1 AND (@todos = 1 OR m.id IN (SELECT value FROM OPENJSON(@mins))) ORDER BY m.nome;
     SELECT f.id, f.ministerio_id, f.nome, f.ordem, f.vagas FROM dbo.escala_funcoes f ORDER BY f.ministerio_id, f.ordem, f.nome;
-    SELECT i.id, i.ministerio_id, CONVERT(CHAR(10), i.data, 126) AS data, i.funcao, i.pessoa_id, p.nome, p.telefone, i.engajamento
+    SELECT i.id, i.ministerio_id, CONVERT(CHAR(10), i.data, 126) AS data, i.funcao, i.pessoa_id, p.nome, i.engajamento
       FROM dbo.escala_itens i JOIN dbo.pessoas p ON p.id = i.pessoa_id
      WHERE i.data >= DATEFROMPARTS(@ano, @mes, 1) AND i.data < DATEADD(MONTH, 1, DATEFROMPARTS(@ano, @mes, 1));
     SELECT pm.ministerio_id, p.id, p.nome, pm.lider FROM dbo.pessoa_ministerio pm JOIN dbo.pessoas p ON p.id = pm.pessoa_id WHERE p.cd_status = 1 ORDER BY p.nome;`,
@@ -1434,8 +1434,8 @@ rota('GET', '/escalas', async ({ query: q, usuario }) => {
       funcoes: funcoes.filter((f) => f.ministerio_id === m.id),
       // a lista da equipe só vai para quem monta a escala daquele ministério
       membros: lideraMinisterio(usuario, m.id) ? membros.filter((x) => x.ministerio_id === m.id).map(({ ministerio_id, ...x }) => x) : [] })),
-    // engajamento (como cada um serviu) e telefone (para marcar no grupo do WhatsApp) só para quem monta a escala
-    itens: itens.filter((i) => ids.has(i.ministerio_id)).map((i) => (lideraMinisterio(usuario, i.ministerio_id) ? i : { ...i, engajamento: undefined, telefone: undefined })),
+    // engajamento (como cada um serviu) só para quem monta a escala
+    itens: itens.filter((i) => ids.has(i.ministerio_id)).map((i) => (lideraMinisterio(usuario, i.ministerio_id) ? i : { ...i, engajamento: undefined })),
   };
 });
 
